@@ -1,0 +1,16 @@
+{
+  "id": "morz.pet",
+  "name": "Momo",
+  "nameI18n": { "zh": "墨墨" },
+  "version": "1.0.0",
+  "description": "A tuxedo cat that types along with you, naps when idle, grows with your writing, and peeks from the bottom edge.",
+  "descriptionI18n": {
+    "zh": "墨与纸的桌宠小猫：跟着你敲键盘、闲置打盹、按码字数长大，还会躲在窗口底边只露耳朵。"
+  },
+  "category": "fun",
+  "author": "Morz",
+  "sdk": 1,
+  "permissions": ["settings", "views"],
+  "minAppVersion": "0.3.8",
+  "icon": "icon.svg"
+}
