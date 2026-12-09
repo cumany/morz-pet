@@ -1,5 +1,5 @@
 /*!
- * 墨墨 · Morz Pet 1.0.0 — 整窗 3D 桌宠
+ * 墨墨 · Morz Pet 1.0.1 — 整窗 3D 桌宠
  *
  * 本文件包含第三方代码：
  * - three.js（MIT，Copyright 2010-2021 Three.js Authors）
@@ -24,7 +24,7 @@ const stageEl = host, hintEl = document.createElement('div');
 // The look-development page had on-page controls; here they are detached stand-ins so the shared drawing code stays identical.
 const stubs = {}, $ = id => stubs[id] || (stubs[id] = document.createElement(id.startsWith('btn') ? 'button' : 'div'));
 const offs = [], on = (type, fn, opt) => { window.addEventListener(type, fn, opt); offs.push(() => window.removeEventListener(type, fn, opt)); };
-let dead = false, raf = 0, followKeys = false, showKeyLabels = true, showMouth = options.mouth !== false, blepUntil = 0, idleActions = options.idleActions !== false, lastStrikeAt = -1e9, afterRender = null;
+let dead = false, raf = 0, followKeys = false, showKeyLabels = true, showMouth = options.mouth !== false, blepUntil = 0, pointerLockUntil = 0, idleActions = options.idleActions !== false, lastStrikeAt = -1e9, afterRender = null;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, rnd = (a, b) => a + Math.random() * (b - a);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -647,7 +647,7 @@ const nudgeMouse = (dx, dy) => {
   S.wigX = clamp(S.wigX + dx, -0.16, 0.16);
   S.wigZ = clamp(S.wigZ - dy, -0.12, 0.12);
 };
-on('pointermove', e => { const r = stageEl.getBoundingClientRect(); S.pointer = { x: (e.clientX - r.left) / r.width * 2 - 1, y: (e.clientY - r.top) / r.height * 2 - 1 };
+on('pointermove', e => { if (performance.now() < pointerLockUntil) { S.pointer = null; return; } const r = stageEl.getBoundingClientRect(); S.pointer = { x: (e.clientX - r.left) / r.width * 2 - 1, y: (e.clientY - r.top) / r.height * 2 - 1 };
   if (e.pointerType === 'touch') return;
   if (lastPointer) { const dx = e.clientX - lastPointer.x, dy = e.clientY - lastPointer.y; if (Math.abs(dx) + Math.abs(dy) > 2) { const t = performance.now(); wake(t); S.lastMouse = t; nudgeMouse(dx * 0.004, dy * 0.004); } }
   lastPointer = { x: e.clientX, y: e.clientY }; });
@@ -963,6 +963,26 @@ return {
     if (!followKeys) { plainTap(side); return; }
     const at = performance.now(); setTimeout(() => { if (!dead && lastStrikeAt < at && !S.down.size && !shownKeys.size) plainTap(side); }, 45);
   },
+  // [morz] hold the cat's own action: ignore cursor gaze / desk-mouse paw for a moment.
+  lockPointer(ms = 1200) {
+    pointerLockUntil = performance.now() + clamp(+ms || 1200, 200, 5000);
+    S.pointer = null;
+    S.lastMouse = -1e9;
+    return true;
+  },
+  // [morz] let the plugin drive a complete "being petted" reaction.
+  petFor(ms = 1000, side = 1) {
+    const hold = clamp(+ms || 1000, 200, 4000), t = performance.now();
+    S.pet = true;
+    S.petSide = side < 0 ? -1 : 1;
+    S.happyUntil = t + hold;
+    setTimeout(() => {
+      if (dead) return;
+      S.pet = false;
+      S.happyUntil = performance.now() + 600;
+    }, hold);
+    return true;
+  },
   // [morz] blep: stick the tongue out for a short preview.
   blep(ms = 1400) {
     blepUntil = performance.now() + clamp(+ms || 1400, 300, 5000);
@@ -1038,7 +1058,7 @@ const STYLE = `
 }
 .morz-pet-stage canvas { display: block; width: 100%; height: 100%; }
 .morz-pet-bubble {
-  position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 4;
+  position: absolute; left: 50%; bottom: 150px; z-index: 4;
   width: max-content; max-width: 168px; padding: 6px 10px; box-sizing: border-box;
   transform: translate(-50%, 4px); opacity: 0;
   pointer-events: none; text-align: center;
@@ -1208,7 +1228,7 @@ const STYLE = `
   }
   .morz-pet-crop { width: 130px; height: 149px; }
   .morz-pet-stage { width: 160px; height: 192px; margin-left: -16px; }
-  .morz-pet-bubble { max-width: 136px; }
+  .morz-pet-bubble { bottom: 112px; max-width: 136px; }
   .morz-pet-key-char { bottom: 66px; }
   .morz-pet-key-layer { clip-path: inset(0 0 103px 0); }
   .ty-floating.morz-pet-card.is-hiding {
@@ -2207,7 +2227,10 @@ module.exports = {
       mood.boredom = clamp100(mood.boredom - 8);
       mood.energy = clamp100(mood.energy + 1);
       addBond(1);
-      api?.tap(side || (Math.random() < 0.5 ? "Left" : "Right"));
+      const chosen = side || (Math.random() < 0.5 ? "Left" : "Right");
+      api?.lockPointer?.(1100);
+      api?.petFor?.(1000, chosen === "Left" ? -1 : 1);
+      api?.tap(chosen);
       say(pickLine(LINES.pat), "speech");
       saveMood();
     };
@@ -2331,6 +2354,7 @@ module.exports = {
       mood.social = clamp100(mood.social + 2);
       mood.boredom = clamp100(mood.boredom - 2);
       addBond(0.5);
+      api?.lockPointer?.(900);
       api?.tap(Math.random() < 0.5 ? "Left" : "Right");
       say(pickLine(LINES.meow), "speech");
       saveMood();
@@ -2349,6 +2373,7 @@ module.exports = {
       mood.boredom = clamp100(mood.boredom - 12);
       mood.social = clamp100(mood.social + 4);
       addBond(2);
+      api?.lockPointer?.(1400);
       const roll = Math.random();
       if (roll < 0.34) api?.tap("Left");
       else if (roll < 0.67) api?.tap("Right");
@@ -2374,6 +2399,7 @@ module.exports = {
       mood.energy = clamp100(mood.energy + 5);
       mood.social = clamp100(mood.social + 4);
       addBond(2.5);
+      api?.lockPointer?.(1400);
       api?.tap("Right");
       // 吃完偶尔舔一下舌头；和嘴巴开关无关。
       if (Math.random() < 0.35) api?.blep?.(1200);
