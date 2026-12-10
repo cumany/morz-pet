@@ -1,5 +1,5 @@
 /*!
- * 墨墨 · Morz Pet 1.0.1 — 整窗 3D 桌宠
+ * 墨墨 · Morz Pet 1.0.2 — 整窗 3D 桌宠
  *
  * 本文件包含第三方代码：
  * - three.js（MIT，Copyright 2010-2021 Three.js Authors）
@@ -970,6 +970,11 @@ return {
     S.lastMouse = -1e9;
     return true;
   },
+  // [morz] happy eyes without the "being petted" pose (meow / play / treat).
+  happyFor(ms = 1200) {
+    S.happyUntil = Math.max(S.happyUntil, performance.now() + clamp(+ms || 1200, 200, 4000));
+    return true;
+  },
   // [morz] let the plugin drive a complete "being petted" reaction.
   petFor(ms = 1000, side = 1) {
     const hold = clamp(+ms || 1000, 200, 4000), t = performance.now();
@@ -1485,29 +1490,64 @@ const LEVEL_TITLES = [
 ];
 const clamp100 = (value) => Math.max(0, Math.min(100, value));
 
+/** 插件状态在宿主里是 plugin-state:<id>:；卸载会清掉，所以再留一份 localStorage 兜底。 */
+const MOOD_BACKUP_KEY = "morz.pet:mood-backup:v1";
+
+const normalizeMood = (stored) => {
+  if (!stored || typeof stored !== "object") return null;
+  const num = (value, fallback) => (Number.isFinite(Number(value)) ? clamp100(Number(value)) : fallback);
+  return {
+    energy: num(stored.energy, DEFAULT_MOOD.energy),
+    social: num(stored.social, DEFAULT_MOOD.social),
+    boredom: num(stored.boredom, DEFAULT_MOOD.boredom),
+    fullness: num(stored.fullness, DEFAULT_MOOD.fullness),
+    bond: num(stored.bond, DEFAULT_MOOD.bond),
+    written: Number.isFinite(Number(stored.written)) ? Math.max(0, Math.floor(Number(stored.written))) : 0,
+    lastFeedAt: Number(stored.lastFeedAt) || 0,
+    lastPlayAt: Number(stored.lastPlayAt) || 0,
+    careDay: typeof stored.careDay === "string" ? stored.careDay : "",
+    met: stored.met === true,
+    lastGreetDay: typeof stored.lastGreetDay === "string" ? stored.lastGreetDay : "",
+    savedAt: Number(stored.savedAt) || 0,
+  };
+};
+
+const readMoodBackup = () => {
+  try {
+    const raw = localStorage.getItem(MOOD_BACKUP_KEY);
+    return raw ? normalizeMood(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+};
+
+const writeMoodBackup = (value) => {
+  try {
+    localStorage.setItem(MOOD_BACKUP_KEY, JSON.stringify(value));
+  } catch {
+    /* 隐私模式 / 存储被禁用：只保留宿主存储 */
+  }
+};
+
 /** 离线期间最多按 2 小时补衰减，避免一周没开就变成 0。 */
 const readMood = async (ctx) => {
-  const mood = { ...DEFAULT_MOOD };
   let stored = null;
   try {
     stored = await ctx.storage.get(MOOD_KEY);
   } catch {
-    return mood;
+    /* 隐私模式下宿主 kv 可能不可用，仍可读本地备份 */
   }
-  if (!stored || typeof stored !== "object") return mood;
-  const num = (value, fallback) => (Number.isFinite(Number(value)) ? clamp100(Number(value)) : fallback);
-  mood.energy = num(stored.energy, DEFAULT_MOOD.energy);
-  mood.social = num(stored.social, DEFAULT_MOOD.social);
-  mood.boredom = num(stored.boredom, DEFAULT_MOOD.boredom);
-  mood.fullness = num(stored.fullness, DEFAULT_MOOD.fullness);
-  mood.bond = num(stored.bond, DEFAULT_MOOD.bond);
-  mood.written = Number.isFinite(Number(stored.written)) ? Math.max(0, Math.floor(Number(stored.written))) : 0;
-  mood.lastFeedAt = Number(stored.lastFeedAt) || 0;
-  mood.lastPlayAt = Number(stored.lastPlayAt) || 0;
-  mood.careDay = typeof stored.careDay === "string" ? stored.careDay : "";
-  mood.met = stored.met === true;
-  mood.lastGreetDay = typeof stored.lastGreetDay === "string" ? stored.lastGreetDay : "";
-  const savedAt = Number(stored.savedAt) || 0;
+  const host = normalizeMood(stored);
+  const backup = readMoodBackup();
+  let base = host ?? backup ?? { ...DEFAULT_MOOD };
+  if (host && backup) {
+    // 卸载重装会清空 plugin-state，但 localStorage 备份还在；取较新的那份，
+    // 累计码字数只增不减，避免一次失败的写入把喵龄退回去。
+    base = backup.savedAt > host.savedAt ? backup : host;
+    base = { ...base, written: Math.max(host.written, backup.written) };
+  }
+  const mood = { ...base };
+  const savedAt = Number(mood.savedAt) || 0;
   if (savedAt > 0) {
     const minutes = Math.min(120, Math.max(0, (Date.now() - savedAt) / 60000));
     mood.energy = clamp100(mood.energy - 0.3 * minutes);
@@ -1566,6 +1606,14 @@ module.exports = {
     let sneak = await readSneak(ctx);
     let float = await readFloat(ctx);
     let api = null;
+    // 互动期间连卡片内的 pointermove 一起挡掉：7paws 的 lock 只挡它自己的
+    // window 监听，插件的 stage 监听会直接 setPointerNdc / setMouseActive。
+    let actionUntil = 0;
+    const lockAction = (ms) => {
+      const duration = Math.max(600, Math.min(5000, Math.round(Number(ms) || 0)));
+      actionUntil = Date.now() + duration;
+      api?.lockPointer?.(duration);
+    };
     let recoverTimer = 0;
     let recoverCount = 0;
     let recoverSince = 0;
@@ -1672,13 +1720,27 @@ module.exports = {
     const usedIdeas = new Set();
 
     const saveMood = () => {
+      const snapshot = { ...mood, savedAt: Date.now() };
+      // localStorage 是兜底：插件卸载会删掉 plugin-state，但不会删这里。
+      writeMoodBackup(snapshot);
       try {
-        const write = ctx.storage.set(MOOD_KEY, { ...mood, savedAt: Date.now() });
+        const write = ctx.storage.set(MOOD_KEY, snapshot);
         if (write && typeof write.catch === "function") write.catch(() => undefined);
       } catch {
-        /* 隐私模式 / 旧宿主：情绪只活在本会话 */
+        /* 隐私模式 / 旧宿主：备份仍在 */
       }
     };
+    // 平时沿用 60 秒 tick；只在关窗/切后台时补一次，不额外加定时写。
+    const flushMoodOnHide = () => {
+      if (document.visibilityState === "hidden") saveMood();
+    };
+    document.addEventListener("visibilitychange", flushMoodOnHide);
+    window.addEventListener("pagehide", saveMood);
+    ctx.onDispose(() => {
+      document.removeEventListener("visibilitychange", flushMoodOnHide);
+      window.removeEventListener("pagehide", saveMood);
+      saveMood();
+    });
 
     const hideBubble = () => {
       bubble.classList.remove("visible");
@@ -2228,8 +2290,8 @@ module.exports = {
       mood.energy = clamp100(mood.energy + 1);
       addBond(1);
       const chosen = side || (Math.random() < 0.5 ? "Left" : "Right");
-      api?.lockPointer?.(1100);
-      api?.petFor?.(1000, chosen === "Left" ? -1 : 1);
+      lockAction(2800);
+      api?.petFor?.(1800, chosen === "Left" ? -1 : 1);
       api?.tap(chosen);
       say(pickLine(LINES.pat), "speech");
       saveMood();
@@ -2354,7 +2416,8 @@ module.exports = {
       mood.social = clamp100(mood.social + 2);
       mood.boredom = clamp100(mood.boredom - 2);
       addBond(0.5);
-      api?.lockPointer?.(900);
+      lockAction(2000);
+      api?.happyFor?.(900);
       api?.tap(Math.random() < 0.5 ? "Left" : "Right");
       say(pickLine(LINES.meow), "speech");
       saveMood();
@@ -2373,11 +2436,18 @@ module.exports = {
       mood.boredom = clamp100(mood.boredom - 12);
       mood.social = clamp100(mood.social + 4);
       addBond(2);
-      api?.lockPointer?.(1400);
-      const roll = Math.random();
-      if (roll < 0.34) api?.tap("Left");
-      else if (roll < 0.67) api?.tap("Right");
-      else tapKey(LETTERS[Math.floor(Math.random() * LETTERS.length)], false);
+      lockAction(3200);
+      api?.happyFor?.(2600);
+      // 连拍三下：左右交替，最后一下拍键盘；比单次 tap 更像“疯一下”。
+      const first = Math.random() < 0.5 ? "Left" : "Right";
+      const second = first === "Left" ? "Right" : "Left";
+      api?.tap(first);
+      ctx.timers.setTimeout(() => {
+        if (!quiet && !peeking) api?.tap(second);
+      }, 520);
+      ctx.timers.setTimeout(() => {
+        if (!quiet && !peeking) tapKey(LETTERS[Math.floor(Math.random() * LETTERS.length)], false);
+      }, 1040);
       say(pickLine(LINES.play), "speech");
       saveMood();
     };
@@ -2399,10 +2469,11 @@ module.exports = {
       mood.energy = clamp100(mood.energy + 5);
       mood.social = clamp100(mood.social + 4);
       addBond(2.5);
-      api?.lockPointer?.(1400);
+      lockAction(3200);
+      api?.happyFor?.(2200);
       api?.tap("Right");
       // 吃完偶尔舔一下舌头；和嘴巴开关无关。
-      if (Math.random() < 0.35) api?.blep?.(1200);
+      if (Math.random() < 0.35) api?.blep?.(1800);
       say(pickLine(LINES.feed), "speech");
       saveMood();
     };
@@ -2504,6 +2575,8 @@ module.exports = {
     /* ---------- 卡片内鼠标：视线跟随 + 拍头 ---------- */
     stage.addEventListener("pointermove", (event) => {
       if (!api || !stage.clientWidth) return;
+      // 动作期间连卡片内的视线跟随也停掉，否则鼠标会立刻把猫拉回去。
+      if (Date.now() < actionUntil) return;
       const rect = stage.getBoundingClientRect();
       api.setPointerNdc(
         Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width - 0.5) * 2)),
@@ -2628,6 +2701,5 @@ module.exports = {
       }, 700);
     }
 
-    ctx.onDispose(saveMood);
   },
 };
