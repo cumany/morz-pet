@@ -1,9 +1,10 @@
 /*!
- * 墨墨 · Morz Pet 1.0.2 — 整窗 3D 桌宠
+ * 墨墨 · Morz Pet 2.0.0 — 整窗 3D 桌宠
  *
  * 本文件包含第三方代码：
  * - three.js（MIT，Copyright 2010-2021 Three.js Authors）
  * - 7paws 猫渲染器（MIT，Copyright (c) 2026 7wdn）https://github.com/7wdn/7paws
+ * - MeltyCat 窗沿猫渲染器与皮肤（MIT，Copyright (c) 2026 viztopia）https://github.com/viztopia/meltycat
  *
  * 完整许可证见同目录 LICENSES.md。
  */
@@ -24,7 +25,7 @@ const stageEl = host, hintEl = document.createElement('div');
 // The look-development page had on-page controls; here they are detached stand-ins so the shared drawing code stays identical.
 const stubs = {}, $ = id => stubs[id] || (stubs[id] = document.createElement(id.startsWith('btn') ? 'button' : 'div'));
 const offs = [], on = (type, fn, opt) => { window.addEventListener(type, fn, opt); offs.push(() => window.removeEventListener(type, fn, opt)); };
-let dead = false, raf = 0, followKeys = false, showKeyLabels = true, showMouth = options.mouth !== false, blepUntil = 0, pointerLockUntil = 0, idleActions = options.idleActions !== false, lastStrikeAt = -1e9, afterRender = null;
+let dead = false, raf = 0, followKeys = false, showKeyLabels = true, showMouth = options.mouth !== false, blepUntil = 0, pointerLockUntil = 0, napUntil = 0, idleActions = options.idleActions !== false, lastStrikeAt = -1e9, afterRender = null;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, rnd = (a, b) => a + Math.random() * (b - a);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -350,7 +351,7 @@ function buildBody() {
   if (builtNeck === NECK_W + SHOULDER_W * 100) return; builtNeck = NECK_W + SHOULDER_W * 100; bodyMesh.geometry.dispose();
   bodyMesh.geometry = new THREE.ParametricGeometry((u, v, out) => { const y = v * BODY_H, a = u * Math.PI * 2, close = Math.sqrt(1 - (1 - Math.min(1, y / 0.12)) ** 2), f = (1 + (NECK_W - 1) * smooth(1.15, 1.95, y)) * (1 + (SHOULDER_W - 1) * smooth(0.55, 1.4, y) * (1 - smooth(1.6, 2.25, y))) * (1 + 0.34 * smooth(1.72, 2.2, y)), g = 1 + (f / (1 + 0.34 * smooth(1.72, 2.2, y)) - 1) * 0.3; const top = 1 - 0.8 * smooth(2.17, 2.46, y);   /* the hidden top of the neck narrows to a point so it can never poke out of the head */ out.set(Math.cos(a) * halfW(y) * f * close * top, y, midZ(y) + 0.1 * (1 - top) + Math.sin(a) * halfD(y) * g * close * top); }, 56, 44);
 }
-const chest = add(torso, ball(1, M.patch, 0.3, 0.5, 0.16), 0, 1.22, 0.4);
+const chest = add(torso, ball(1, M.patch, 0.36, 0.58, 0.2), 0, 1.18, 0.44);
 const hindFeet = [-1, 1].map(s => { const g = new THREE.Group(); g.position.set(s * 0.6, 0.1, 0.25); cat.add(g); const rim = add(g, ball(1, M.line, 0.216, 0.118, 0.325), 0, -0.012, 0.022); const foot = add(g, ball(1, M.patch, 0.2, 0.11, 0.31), 0, 0, 0); foot.renderOrder = 1; rim.renderOrder = 0; return g; });
 
 const HEAD_R = [0.86, 0.66, 0.7];
@@ -530,7 +531,7 @@ function drawLimb(p, shoulder) {
 
 /* ---------- coats and backgrounds ---------- */
 const COATS = [
-  { id: 'tuxedo', name: '奶牛猫', fur: '#151515', patch: '#f8f6ef', line: '#8b8f86', eye: '#e2b93b', whisker: '#f4f4ee', stripe: '#151515', inner: '#151515' },
+  { id: 'tuxedo', name: '奶牛猫', fur: '#151515', patch: '#f8f6ef', line: '#8b8f86', eye: '#e2b93b', whisker: '#f4f4ee', stripe: '#151515', inner: '#151515', belly: true },
   { id: 'orange', name: '橘猫', pattern: 'tabby', fur: '#e9973f', patch: '#fbe8c9', line: '#7a4312', eye: '#5c8a3a', whisker: '#fffaf0', stripe: '#c26a1f', inner: '#e9973f' },
   { id: 'tabby', name: '狸花猫', pattern: 'tabby', fur: '#a08a6c', patch: '#a08a6c', line: '#3f3324', eye: '#8fae4a', whisker: '#f4f0e4', stripe: '#4d3d2b', inner: '#d9a79a' },
   { id: 'calico', name: '三花猫', pattern: 'calico', fur: '#f8f6ef', patch: '#f8f6ef', patchA: '#e9973f', patchB: '#1d1c1a', tail: '#1d1c1a', line: '#8a8676', eye: '#c79a2e', whisker: '#b5b1a2', whiskerOut: '#b5b1a2', stripe: '#f8f6ef', inner: '#f2b9b0' },
@@ -546,7 +547,7 @@ const COATS = [
 ];
 const WALLS = [['浅色桌面', 'transparent', '#e9ebb6'], ['深色桌面', '#1f2226', '#454c57'], ['蓝色桌面', '#2f5d8a', '#454c57'], ['照片桌面', 'linear-gradient(135deg,#3b2f4a,#b8693f 55%,#e9c46a)', '#454c57']];
 const coatLuma = hex => { const n = parseInt(hex.slice(1), 16); return (0.2126 * (n >> 16 & 255) + 0.7152 * (n >> 8 & 255) + 0.0722 * (n & 255)) / 255; };   // [7paws] brightness judged from the colour itself so photo-derived coats work too
-function applyCoat(c) { const furLum = coatLuma(c.fur); for (const k of ['fur', 'patch', 'line', 'eye', 'whisker', 'stripe', 'inner']) M[k].color.set(c[k]); M.eye2.color.set(c.eye2 || c.eye); M.body.color.set('#ffffff'); M.ear.color.set(c.ear || c.fur); LEG_COAT.base.set(c.fur); LEG_COAT.tip.set(c.leg || c.fur); LEG_COAT.fade = c.legFade || [0.38, 0.62]; paintCoat(c); M.lid.color.set(c.lid || c.fur); whiskers.forEach(w => w.pivot.scale.setScalar(0.78)); { const pale = furLum > 0.78, o = pale ? '#b5b1a2' : '#f1eee2', w = pale ? 0.7 : 1; renderer.domElement.style.filter = [[w, 0], [-w, 0], [0, w], [0, -w]].map(([x, y]) => `drop-shadow(${x}px ${y}px 0 ${o})`).join(' '); } M.shut.color.set(c.shut || (furLum < 0.16 ? c.eye : c.line)); M.whiskerOut.color.set(c.whiskerOut || c.line); M.lip.color.set(c.line); muzzle.visible = false; chest.visible = false; hitColor.set(c.eye); }
+function applyCoat(c) { const furLum = coatLuma(c.fur); for (const k of ['fur', 'patch', 'line', 'eye', 'whisker', 'stripe', 'inner']) M[k].color.set(c[k]); M.eye2.color.set(c.eye2 || c.eye); M.body.color.set('#ffffff'); M.ear.color.set(c.ear || c.fur); LEG_COAT.base.set(c.fur); LEG_COAT.tip.set(c.leg || c.fur); LEG_COAT.fade = c.legFade || [0.38, 0.62]; paintCoat(c); M.lid.color.set(c.lid || c.fur); whiskers.forEach(w => w.pivot.scale.setScalar(0.78)); { const pale = furLum > 0.78, o = pale ? '#b5b1a2' : '#f1eee2', w = pale ? 0.7 : 1; renderer.domElement.style.filter = [[w, 0], [-w, 0], [0, w], [0, -w]].map(([x, y]) => `drop-shadow(${x}px ${y}px 0 ${o})`).join(' '); } M.shut.color.set(c.shut || (furLum < 0.16 ? c.eye : c.line)); M.whiskerOut.color.set(c.whiskerOut || c.line); M.lip.color.set(c.line); muzzle.visible = false; chest.visible = !!c.belly; hitColor.set(c.eye); }
 function setCoat(i) { applyCoat(COATS[i]); [...stageEl.querySelectorAll('#coats button')].forEach((b, n) => b.setAttribute('aria-pressed', n === i)); }
 function setWall(i) { stageEl.style.background = WALLS[i][1]; deskMat.color.set(WALLS[i][2]); [...stageEl.querySelectorAll('#walls button')].forEach((b, n) => b.setAttribute('aria-pressed', n === i)); }
 COATS.forEach((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<span class="sw" style="background:${c.fur}"></span>${c.name}`; b.onclick = () => setCoat(i); $('coats').appendChild(b); });
@@ -587,7 +588,7 @@ $('btnCopy').onclick = () => { const out = $('shapeOut'), note = $('copied'); ou
 const RISE = 30, FALL = 46, STRIKE = RISE + FALL;
 const S = { last: performance.now(), lastKey: -1e9, lastMouse: -1e9, lastInput: performance.now(), sleepAt: 0, down: new Map(), thump: 0, thumpSide: 0, jolt: -1e9, rate: 0,
   turn: 0, nod: 0, tilt: 0, lid: 0, blinkAt: performance.now() + 2500, blinkUntil: 0, happyUntil: 0, bounceAt: -1e9, act: null, actUntil: 0, nextAct: performance.now() + 6000, loaf: 0, curl: 0,
-  gazeX: 0, gazeY: 0, pointer: null, phase: 0, lastSide: 'L', lastGazeOffset: 0, alt: 'L', spin: 0, spinning: false, mouseDown: false, wigX: 0, wigZ: 0, lidDir: 1, mouseLean: 0, sx: 0, fwd: 0, fwdGoal: 0, demoMouse: 0, wheelAt: -1e9, wheelDir: 1, chips: [] };
+  gazeX: 0, gazeY: 0, pointer: null, phase: 0, lastSide: 'L', lastGazeOffset: 0, alt: 'L', spin: 0, spinning: false, mouseDown: false, wigX: 0, wigZ: 0, lidDir: 1, mouseLean: 0, sx: 0, fwd: 0, fwdGoal: 0, demoMouse: 0, wheelAt: -1e9, wheelDir: 1, chips: [], petHold: 0, hunt: 0, huntLevel: 0, huntUntil: 0 };
 const sleeping = t => S.sleepAt && t > S.sleepAt;
 if (VIEW.get('eyes') === 'shut') { S.blinkUntil = 1e13; S.blinkAt = 1e14; } if (VIEW.get('eyes') === 'happy') S.happyUntil = 1e13; if (VIEW.get('coat')) setTimeout(() => setCoat(+VIEW.get('coat')), 0); if (VIEW.get('wall')) setTimeout(() => setWall(+VIEW.get('wall')), 0);   // preview switches
 let SLEEP_AFTER = VIEW.get('sleep') ? +VIEW.get('sleep') * 1000 : (options.sleepMinutes || 5) * 60000;              // falls asleep by itself after this long without keys or mouse
@@ -647,7 +648,7 @@ const nudgeMouse = (dx, dy) => {
   S.wigX = clamp(S.wigX + dx, -0.16, 0.16);
   S.wigZ = clamp(S.wigZ - dy, -0.12, 0.12);
 };
-on('pointermove', e => { if (performance.now() < pointerLockUntil) { S.pointer = null; return; } const r = stageEl.getBoundingClientRect(); S.pointer = { x: (e.clientX - r.left) / r.width * 2 - 1, y: (e.clientY - r.top) / r.height * 2 - 1 };
+on('pointermove', e => { const now = performance.now(); if (now < napUntil) { S.pointer = null; lastPointer = null; return; } if (now < pointerLockUntil) { S.pointer = null; return; } const r = stageEl.getBoundingClientRect(); S.pointer = { x: (e.clientX - r.left) / r.width * 2 - 1, y: (e.clientY - r.top) / r.height * 2 - 1 };
   if (e.pointerType === 'touch') return;
   if (lastPointer) { const dx = e.clientX - lastPointer.x, dy = e.clientY - lastPointer.y; if (Math.abs(dx) + Math.abs(dy) > 2) { const t = performance.now(); wake(t); S.lastMouse = t; nudgeMouse(dx * 0.004, dy * 0.004); } }
   lastPointer = { x: e.clientX, y: e.clientY }; });
@@ -694,6 +695,8 @@ function frame() {
   if (!S.sleepAt && !demo && t - S.lastInput > SLEEP_AFTER) S.sleepAt = t;
   if (VIEW.get('pose')) { S.act = VIEW.get('pose'); S.actUntil = t + (+VIEW.get('left') || 900); }   // preview switch: hold one idle action at a chosen moment
   const typing = t - S.lastKey < 3000, hover = VIEW.has('hover') || t - S.lastKey < 900, asleep = sleeping(t);   // hover: paws stay raised only briefly after the last key
+  { const huntOn = t < (S.huntUntil || 0), huntTarget = huntOn ? (S.huntLevel || 0) / 3 : 0; S.hunt += (huntTarget - S.hunt) * ease(huntOn ? 9 : 3); }
+  const hunt = S.hunt || 0;
   if (demo && t < S.demoMouse) { S.lastMouse = t; S.wigX = Math.sin(t / 170) * 0.12; S.wigZ = Math.cos(t / 230) * 0.08; S.mouseDown = S.demoMouse - t < 900 && S.demoMouse - t > 650; }
   const mouseOn = mouseGroup.visible && t - S.lastMouse < 1600 && !asleep, mousing = mouseGroup.visible && t - S.lastMouse < 2200 && S.lastMouse > S.lastKey && !asleep;   // paw on the mouse / whole attention on the mouse
   S.wigX *= Math.exp(-dt * 5); S.wigZ *= Math.exp(-dt * 5); S.mouseLean += ((mousing ? 1 : 0) - S.mouseLean) * ease(6);
@@ -706,7 +709,7 @@ function frame() {
   if (dead) return;
   // [7paws] busy drives the frame rate; idle actions, blinks and sleep Zzz stay at the low rate.
   const settling = asleep && t - (S.sleepAt || 0) < 900;
-  const busy = settling || (!asleep && (t - S.lastKey < 3000 || t - S.lastMouse < 2400 || S.pet || t < S.happyUntil || mouseOn || mousing || S.chips.length > 0));
+  const busy = settling || (!asleep && (t - S.lastKey < 3000 || t - S.lastMouse < 2400 || S.pet || t < S.happyUntil || mouseOn || mousing || S.chips.length > 0 || hunt > 0.05));
   const w = stageEl.clientWidth, h = stageEl.clientHeight; if (!w || !h) { scheduleFrame(); return; }
   zzz.style.fontSize = (w * 0.063) + 'px';
   if (renderer.domElement.width !== Math.round(w * renderer.getPixelRatio()) || renderer.domElement.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 1 ? 38 : 31; camera.updateProjectionMatrix(); }
@@ -728,21 +731,21 @@ function frame() {
   S.loaf += ((loafing ? 1 : 0) - S.loaf) * ease(typing || mousing || S.pet ? 8 : 4);
   S.curl += ((curling ? 1 : 0) - S.curl) * ease(typing || mousing || S.pet ? 8 : 3.5);
   S.low = (S.low || 0) + ((stretching ? 1 : crouch ? 0.55 : 0) - (S.low || 0)) * ease(crouch ? 9 : 5);
-  const loaf = S.loaf, curl = S.curl, squat = 1 - 0.3 * loaf - 0.2 * curl - 0.16 * S.low;
+  const loaf = S.loaf, curl = S.curl, squat = 1 - 0.3 * loaf - 0.2 * curl - 0.16 * S.low - 0.08 * hunt;
   torso.scale.set(P.bodyW * (1 + 0.1 * loaf + 0.18 * curl + breath * (0.012 + 0.012 * loaf) - bounce * 0.03), P.bodyH * squat * (1 + breath * 0.012 + bounce * 0.05 - S.thump * (0.012 + 0.02 * fast)), 1 + 0.08 * loaf + 0.16 * curl + breath * 0.02);
   hindFeet.forEach((g, i) => { g.position.x = (i ? 1 : -1) * 0.6 * P.bodyW * (1 - 0.12 * loaf - 0.28 * curl); g.position.y = 0.1; g.position.z = 0.25 - 0.22 * loaf - 0.12 * curl; });
   // The body leans toward what the paws are doing, so the arms keep their length instead of stretching.
   let farZ = 0; for (const sd of ['L', 'R']) { const q = paws[sd]; if (q.held || t - q.tapAt < 260) farZ = Math.max(farZ, q.to.z); }
   if (farZ) S.fwdGoal = clamp(0.14 + (farZ - KB.z0) * 0.32, 0.14, 0.42);
-  S.fwd += ((asleep ? 0 : mousing ? 0.2 : hover ? S.fwdGoal : 0) - S.fwd) * ease(7);
+  S.fwd += ((asleep ? 0 : hunt > 0.05 ? 0.24 : mousing ? 0.2 : hover ? S.fwdGoal : 0) - S.fwd) * ease(7);
   S.sx += (clamp(reach * 0.13, -0.2, 0.2) - DESK_DIR * S.mouseLean * 0.24 - S.sx) * ease(9);
   const sx = S.sx + S.thump * S.thumpSide * 0.012 + (crouch ? Math.sin(t / 55) * 0.02 : 0), fwd = S.fwd;
   upper.matrix.set(1, sx, 0, 0,  0, 1 - fwd * fwd * 0.35, 0, 0,  0, fwd, 1, 0,  0, 0, 0, 1);
   S.tailDown = (S.tailDown || 0) + ((asleep || loafing || curling ? 1 : 0) - (S.tailDown || 0)) * ease(2.6); poseTail(S.tailDown < 0.003 ? 0 : S.tailDown > 0.997 ? 1 : S.tailDown, flicking ? Math.sin(t / 85) * Math.sin(clamp(1 - actLeft / 1400, 0, 1) * Math.PI) : crouch ? Math.sin(t / 60) * 0.5 : 0);
-  tail.rotation.z = Math.sin(t / 900) * 0.05 * (1 - S.tailDown) + (typing ? Math.sin(t / (160 - 70 * fast)) * (0.02 + 0.07 * fast) : 0);
+  tail.rotation.z = Math.sin(t / 900) * 0.05 * (1 - S.tailDown) + (typing ? Math.sin(t / (160 - 70 * fast)) * (0.02 + 0.07 * fast) : 0) + hunt * Math.sin(t / 75) * 0.09;
 
   // head
-  const happy = t < S.happyUntil, calm = (idleActions || VIEW.has('pose')) && !typing && !asleep && !happy && !mousing && t - S.lastInput > 3500;
+  const happy = t < S.happyUntil, calm = (idleActions || VIEW.has('pose')) && !typing && !asleep && !happy && !mousing && hunt < 0.05 && t - S.lastInput > 3500;
   if (S.wantStretch) { S.wantStretch = false; if (calm && !reduceMotion) { S.act = 'stretch'; S.actUntil = t + 1700; S.nextAct = t + rnd(6000, 12000); } }
   if (calm && idleActions && !reduceMotion && t > S.nextAct) { const pool = ['lookL', 'lookR', 'tilt', 'ear', 'ear', 'lick', 'lick', 'groom', 'groom', 'loaf', 'curl', 'stretch', 'yawn', 'tail']; S.act = pool[Math.floor(Math.random() * pool.length)]; S.actUntil = t + ({ ear: 420, lick: 3200, groom: 4600, loaf: 5200, curl: 5600 }[S.act] || 1700); S.nextAct = t + rnd(7000, 15000); }
   if (S.act && (t > S.actUntil || !calm)) S.act = null;
@@ -754,26 +757,26 @@ function frame() {
   // While the real cursor is moving, the cat watches the cursor itself: direction is measured from the head's place on screen.
   const follow = mousing && S.pointer && !(demo && t < S.demoMouse); let pdx = 0, pdy = 0;
   if (follow) { proj.setFromMatrixPosition(head.matrixWorld).project(camera); pdx = S.pointer.x - proj.x; pdy = S.pointer.y + proj.y; }
-  const turnT = asleep ? 0 : follow ? clamp(pdx * 0.5, -0.4, 0.4) : mousing ? -0.36 * DESK_DIR : looking ? look * 0.3 : grooming ? 0.48 + Math.sin(t / 180) * 0.05 : curling ? -0.14 : loafing ? 0.1 : S.act === 'lookL' ? -0.45 : S.act === 'lookR' ? 0.45 : S.pointer && !typing ? clamp(S.pointer.x, -1, 1) * 0.22 : 0;
-  const nodT = asleep ? 0.5 : yawning ? -0.3 * yawn : crouch ? 0.16 : happy ? -0.12 : grooming ? 0.3 + Math.sin(t / 150) * 0.08 : curling ? 0.2 : loafing ? 0.1 : licking ? 0.34 + Math.sin(t / 140) * 0.09 : stretching ? -0.18 : looking ? 0.3 : follow ? clamp(pdy * 0.5, -0.28, 0.4) : mousing ? 0.22 : S.pointer && !typing ? clamp(S.pointer.y * 0.2, -0.16, 0.2) : 0;
+  const turnT = asleep ? 0 : hunt > 0.05 && S.pointer ? clamp(S.pointer.x * 0.85, -0.55, 0.55) : follow ? clamp(pdx * 0.5, -0.4, 0.4) : mousing ? -0.36 * DESK_DIR : looking ? look * 0.3 : grooming ? 0.48 + Math.sin(t / 180) * 0.05 : curling ? -0.14 : loafing ? 0.1 : S.act === 'lookL' ? -0.45 : S.act === 'lookR' ? 0.45 : S.pointer && !typing ? clamp(S.pointer.x, -1, 1) * 0.22 : 0;
+  const nodT = asleep ? 0.5 : hunt > 0.05 ? 0.18 : yawning ? -0.3 * yawn : crouch ? 0.16 : happy ? -0.12 : grooming ? 0.3 + Math.sin(t / 150) * 0.08 : curling ? 0.2 : loafing ? 0.1 : licking ? 0.34 + Math.sin(t / 140) * 0.09 : stretching ? -0.18 : looking ? 0.3 : follow ? clamp(pdy * 0.5, -0.28, 0.4) : mousing ? 0.22 : S.pointer && !typing ? clamp(S.pointer.y * 0.2, -0.16, 0.2) : 0;
   const tiltT = asleep ? 0.16 : grooming ? -0.28 : curling ? 0.1 : licking ? -0.12 : S.act === 'tilt' ? 0.2 : happy ? (S.petSide || -1) * 0.1 + Math.sin(t / 330) * 0.06 : 0;
   S.turn += (turnT - S.turn) * ease(7); S.nod += (nodT - S.nod) * ease(6); S.tilt += (tiltT - S.tilt) * ease(5);
   { const w = (t - (S.wokeAt || -1e9)) / 750; S.shake = w > 0.15 && w < 1 ? Math.sin(w * 26) * 0.16 * (1 - w) : 0; }
   head.rotation.set(S.nod + S.thump * (0.05 + 0.05 * fast), S.turn + S.shake, S.tilt);
   head.position.x = 0.04 * grooming - 0.05 * curling;
   head.position.z = 0.1 - fwd * 0.5 + 0.22 * loaf + 0.3 * curl;
-  head.position.y = (2.3 * P.bodyH + P.neck) * (1 - 0.32 * loaf - 0.22 * curl - 0.16 * S.low) + breath * 0.018 + bounce * 0.09 - (asleep ? 0.14 : 0) - S.thump * 0.02;
+  head.position.y = (2.3 * P.bodyH + P.neck) * (1 - 0.32 * loaf - 0.22 * curl - 0.16 * S.low - 0.1 * hunt) + breath * 0.018 + bounce * 0.09 - (asleep ? 0.14 : 0) - S.thump * 0.02;
   { const py = head.position.y; headFix.matrix.set(1, -sx, 0, sx * py,  0, 1, 0, 0,  0, -fwd, 1, fwd * py,  0, 0, 0, 1); }
   const flick = S.act === 'ear' ? Math.sin((S.actUntil - t) / 420 * Math.PI * 2) * 0.28 : 0;
-  { const relax = S.lidDir < 0 ? 0.2 * smooth(0.5, 1, S.lid) : 0; ears[0].rotation.z = 0.24 + relax + flick; ears[1].rotation.z = -0.24 - relax - flick * 0.5; ears[0].rotation.x = ears[1].rotation.x = -0.32 * fast; }
+  { const relax = S.lidDir < 0 ? 0.2 * smooth(0.5, 1, S.lid) : 0; ears[0].rotation.z = 0.24 + relax + flick + 0.16 * hunt; ears[1].rotation.z = -0.24 - relax - flick * 0.5 - 0.16 * hunt; ears[0].rotation.x = ears[1].rotation.x = -0.32 * fast - 0.35 * hunt; }
 
   // eyes
   if (t > S.blinkAt) { S.blinkUntil = t + 130; S.blinkAt = t + rnd(2600, 5600); }
   S.lidDir = 1;                      // happy: lower lid rises into an arch; blink and sleep: upper lid comes down
-  const lidT = asleep || t < S.blinkUntil || happy || grooming ? 1 : curling ? 0.32 : loafing ? 0.22 : licking || stretching || yawn > 0.25 ? 1 : 0; S.lid += (lidT - S.lid) * (1 - Math.exp(-realDt * (lidT > S.lid ? 34 : 16)));   // eyelids keep real time even if frames are dropped
+  const lidT = asleep || t < S.blinkUntil || happy || grooming ? 1 : hunt > 0.05 ? 0 : curling ? 0.32 : loafing ? 0.22 : licking || stretching || yawn > 0.25 ? 1 : 0; S.lid += (lidT - S.lid) * (1 - Math.exp(-realDt * (lidT > S.lid ? 34 : 16)));   // eyelids keep real time even if frames are dropped
   const gx = follow ? clamp(pdx * 2.2, -1, 1) : mousing ? -0.8 * DESK_DIR : looking ? look * 0.5 : S.pointer ? clamp(S.pointer.x * 1.2, -1, 1) : 0, gy = follow ? clamp(pdy * 2.2, -1, 1) : looking || mousing ? 1 : S.pointer ? clamp(S.pointer.y * 1.3, -1, 1) : 0;
   S.gazeX += (gx - S.gazeX) * ease(9); S.gazeY += (gy - S.gazeY) * ease(9);
-  const widen = (looking ? 1.25 : pouncing ? 1.9 : 1) * (1 - 0.3 * fast);
+  const widen = (looking ? 1.25 : pouncing ? 1.9 : 1) * (1 - 0.3 * fast) * (1 + 0.55 * hunt);
   const ex = 0.37 * P.eyeSpread, ey = P.eyeY, er = 0.205 * P.eyeSize, iry = er * 0.74, c = S.lid, dir = S.lidDir || 1;
   for (const e of eyes) {                                           // the eye keeps its shape; a fur-coloured lid slides over it and leaves a soft crescent
     // Closing: the eye squashes flat, then becomes one clean curved line (down-curve for a blink or sleep, arch when happy).
@@ -975,14 +978,24 @@ return {
     S.happyUntil = Math.max(S.happyUntil, performance.now() + clamp(+ms || 1200, 200, 4000));
     return true;
   },
+  // [morz] hunt pose from rapid pointer shaking: 0 = off, 1..3 = intensity.
+  hunt(level = 1, ms = 1200) {
+    const l = Math.max(0, Math.min(3, Math.round(+level || 0))), t = performance.now();
+    if (!l) { S.huntLevel = 0; S.huntUntil = 0; return true; }
+    S.huntLevel = l;
+    S.huntUntil = t + clamp(+ms || 1200, 200, 5000);
+    wake(t);
+    return true;
+  },
   // [morz] let the plugin drive a complete "being petted" reaction.
   petFor(ms = 1000, side = 1) {
     const hold = clamp(+ms || 1000, 200, 4000), t = performance.now();
     S.pet = true;
     S.petSide = side < 0 ? -1 : 1;
     S.happyUntil = t + hold;
+    const gen = (S.petHold = (S.petHold || 0) + 1);
     setTimeout(() => {
-      if (dead) return;
+      if (dead || S.petHold !== gen) return;
       S.pet = false;
       S.happyUntil = performance.now() + 600;
     }, hold);
@@ -1014,12 +1027,1888 @@ return {
   // [7paws] the scroll wheel turned; roll the desk mouse and let the cat look over.
   mouseWheel(dir) { const t = performance.now(); wake(t); S.lastMouse = t; S.wheelAt = t; S.wheelDir = Math.sign(dir) || 1; S.wigX = clamp(S.wigX + rnd(-0.02, 0.02), -0.16, 0.16); },
   clear() { wake(performance.now()); [...S.down.keys()].forEach(keyUp); shownKeys = new Set(); downAt.clear(); buttonsDown = 0; buttonsAt = 0; S.mouseDown = false; },
-  state() { const t = performance.now(); return sleeping(t) ? 'sleeping' : S.pet || t < S.happyUntil ? 'petting' : t - S.lastKey < 3000 ? 'typing' : mouseGroup.visible && t - S.lastMouse < 2200 ? 'mouse' : 'idle'; },
+  state() { const t = performance.now(); return sleeping(t) ? 'sleeping' : S.hunt > 0.05 ? 'hunting' : S.pet || t < S.happyUntil ? 'petting' : t - S.lastKey < 3000 ? 'typing' : mouseGroup.visible && t - S.lastMouse < 2200 ? 'mouse' : 'idle'; },
   idleAction() { return S.act || ''; },
   fastForwardToSleep() { S.sleepAt = performance.now(); S.lastKey = S.lastMouse = -1e9; },
+  // [morz] 主动打盹：期间忽略鼠标移动造成的唤醒，直到时长结束或 wakeNow。
+  napFor(ms = 20000) {
+    const hold = clamp(+ms || 0, 0, 60000), t = performance.now();
+    if (!hold) { napUntil = 0; return true; }
+    napUntil = t + hold;
+    S.sleepAt = t;
+    S.lastKey = S.lastMouse = -1e9;
+    S.pet = false;
+    S.happyUntil = 0;
+    S.pointer = null;
+    lastPointer = null;
+    return true;
+  },
+  wakeNow() { napUntil = 0; wake(performance.now()); return true; },
   destroy() { dead = true; afterRender = null; clearInterval(letGo); clearInterval(renderTimer); clearTimeout(pauseTimer); cancelAnimationFrame(raf); offs.forEach(f => f()); S.chips.forEach(c => c.el.remove()); zzz.remove(); renderer.domElement.remove(); renderer.dispose(); },
 };
 };
+
+
+const MELTYCAT = (function () {
+// The app's cat for the web: a line-for-line port of macos/Sources CatRenderer.swift, Animation.swift and the
+// SkinSpec.swift parser. Keep it in step with those files; website/README.md says how to check it against them.
+'use strict';
+const MeltyCat = (() => {
+const GEO = {width: 224, height: 190, topPadding: 24, cornerX: 152, cornerY: 72, foldedRight: 167};
+const dreamLifetime = 3.2, dreamStagger = 0.8;
+const chatterMarkLifetime = 0.48, chatterMarkStagger = 0.08;
+const petSymbolLifetime = 2.6, petSymbolStagger = 0.45;
+
+const pt = (x, y) => ({x, y});
+const argb = (a, r, g, b) => ({a, r, g, b});
+const css = c => `rgba(${c.r},${c.g},${c.b},${c.a / 255})`;
+const degrees = v => v * Math.PI / 180;
+const clamp01 = v => Math.min(Math.max(v, 0), 1);
+// Inside of the mouth: the default for the chattering one, and every cat's when it yawns.
+const mouthRed = argb(255, 112, 42, 54);
+
+// `headCursor` is where the head is turned while the eyes, at `cursor`, are already there.
+function newPose(cursor) {
+  return {cursor, swing: 0, curl: 0, eyeOpen: 1, tailDirection: 1, alert: 1, tailMotion: 1, dreamAge: 0,
+    dreamCount: 0, hunt: 0, brace: 0, tailTwitch: 0, chatter: 0, chatterAge: -1, earTwitch: 0, chatterCode: '',
+    squint: 0, purr: 0, nuzzle: 0, petSymbolAge: 0, petSymbolCount: 0, pawTuckLeft: 0, pawTuckRight: 0, tailWave: 0,
+    tailWavePhase: 0, petIsNote: false, grooveNod: 0, grooveTilt: 0, headCursor: null, yawn: 0,
+    headNudge: {x: 0, y: 0, angle: 0}};
+}
+
+// Affine transforms as CoreGraphics has them: x' = a x + c y + e, y' = b x + d y + f.
+const apply = (m, p) => pt(m.a * p.x + m.c * p.y + m.e, m.b * p.x + m.d * p.y + m.f);
+const rotation = t => ({a: Math.cos(t), b: Math.sin(t), c: -Math.sin(t), d: Math.cos(t), e: 0, f: 0});
+
+// GDI+ cardinal spline: tangents are (next - previous) * tension / 3, clamped at the ends.
+function cardinalControls(p, i, tension) {
+  const k = tension / 3, before = p[Math.max(0, i - 1)], after = p[Math.min(p.length - 1, i + 2)];
+  return [pt(p[i].x + k * (p[i + 1].x - before.x), p[i].y + k * (p[i + 1].y - before.y)),
+    pt(p[i + 1].x - k * (after.x - p[i].x), p[i + 1].y - k * (after.y - p[i].y))];
+}
+
+// A CGMutablePath stand-in that remembers its points, for bounds and transformed copies.
+class Path {
+  constructor() { this.ops = []; this.cur = null; this.start = null; this.p2d = null; }
+  get isEmpty() { return this.ops.length === 0; }
+  move(p) { this.ops.push(['M', p]); this.cur = this.start = p; }
+  line(p) { this.ops.push(['L', p]); this.cur = p; }
+  curve(c1, c2, p) { this.ops.push(['C', c1, c2, p]); this.cur = p; }
+  quad(c, p) { this.ops.push(['Q', c, p]); this.cur = p; }
+  close() { this.ops.push(['Z']); this.cur = this.start; }
+  // An open figure continues from its last point with a line, as in GraphicsPath.
+  continueFigure(s) {
+    if (this.isEmpty) this.move(s);
+    else if (this.cur.x !== s.x || this.cur.y !== s.y) this.line(s);
+  }
+  addBeziers(p) {
+    this.continueFigure(p[0]);
+    for (let i = 1; i + 2 < p.length; i += 3) this.curve(p[i], p[i + 1], p[i + 2]);
+  }
+  addCardinal(p, tension, first = 0, segments = p.length - 1 - first) {
+    this.continueFigure(p[first]);
+    for (let i = first; i < first + segments; i++) {
+      const [c1, c2] = cardinalControls(p, i, tension);
+      this.curve(c1, c2, p[i + 1]);
+    }
+  }
+  addLines(points) {
+    this.move(points[0]);
+    for (let i = 1; i < points.length; i++) this.line(points[i]);
+  }
+  transformed(m) {
+    const copy = new Path();
+    copy.ops = this.ops.map(([k, ...ps]) => [k, ...ps.map(p => apply(m, p))]);
+    return copy;
+  }
+  // boundingBoxOfPath: control points included.
+  maxX() {
+    let m = -Infinity;
+    for (const [, ...ps] of this.ops) for (const p of ps) m = Math.max(m, p.x);
+    return m;
+  }
+  get path2d() {
+    if (this.p2d) return this.p2d;
+    const q = new Path2D();
+    for (const [k, a, b, c] of this.ops) {
+      if (k === 'M') q.moveTo(a.x, a.y);
+      else if (k === 'L') q.lineTo(a.x, a.y);
+      else if (k === 'C') q.bezierCurveTo(a.x, a.y, b.x, b.y, c.x, c.y);
+      else if (k === 'Q') q.quadraticCurveTo(a.x, a.y, b.x, b.y);
+      else q.closePath();
+    }
+    return this.p2d = q;
+  }
+}
+
+function outline(p) {
+  const path = new Path();
+  path.addBeziers(p);
+  path.close();
+  return path;
+}
+
+// GraphicsPath defaults to FillModeAlternate; only the longhair plume winds.
+function fill(g, color, path, winding = false) {
+  g.fillStyle = css(color);
+  g.fill(path.path2d, winding ? 'nonzero' : 'evenodd');
+}
+const clipTo = (g, path, winding = false) => g.clip(path.path2d, winding ? 'nonzero' : 'evenodd');
+function clipOutside(g, path) {
+  const q = new Path2D();
+  q.rect(-10000, -10000, 20000, 20000);
+  q.addPath(path.path2d);
+  g.clip(q, 'evenodd');
+}
+function strokePath(g, path, color, width, cap = 'butt', join = 'miter') {
+  g.strokeStyle = css(color);
+  g.lineWidth = width;
+  g.lineCap = cap;
+  g.lineJoin = join;
+  g.stroke(path.path2d);
+}
+function stroke(g, points, color, thickness) {
+  const path = new Path();
+  path.addBeziers(points);
+  strokePath(g, path, color, thickness, 'round');
+}
+function fillEllipse(g, color, x, y, w, h) {
+  g.fillStyle = css(color);
+  g.beginPath();
+  g.ellipse(x + w / 2, y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, 2 * Math.PI);
+  g.fill();
+}
+
+function gazeAt(cursor, center, alert) {
+  const dx = cursor.x - center.x, dy = cursor.y - center.y;
+  const length = Math.sqrt(dx * dx + dy * dy + 80 * 80);
+  const x = dx / length * alert, y = dy / length * alert, yaw = x * 0.31, pitch = y * 0.25;
+  // Project features from the front of a shallow head volume onto the drawing plane.
+  const project = (lx, ly, depth, pitchDepth = depth) => {
+    const turnedDepth = pitchDepth * Math.cos(yaw) - lx * Math.sin(yaw);
+    return pt(lx * Math.cos(yaw) + depth * Math.sin(yaw), ly * Math.cos(pitch) + turnedDepth * Math.sin(pitch));
+  };
+  return {x, y, yaw, pitch, project};
+}
+
+function pawPress(contact, direction, press) {
+  const width = 1 + 0.14 * press, depth = 1 - 0.28 * press, spread = direction * 4.8 * press;
+  const sine = Math.sin(-direction * 0.44 * press), cosine = Math.cos(0.44 * press);
+  const foot = (x, y) => {
+    const px = (x - contact.x) * width, py = (y - contact.y) * depth;
+    return pt(contact.x + px * cosine - py * sine + spread, contact.y + px * sine + py * cosine);
+  };
+  // The foot space of skin marks: offsets from the contact point, x pointing away from the body's centre.
+  foot.toe = (x, y) => foot(contact.x + direction * x, contact.y + y);
+  return foot;
+}
+
+const faceCenter = pt(56, 53);
+const fullHeadLift = 20, tailSegments = 24;
+const farContact = pt(70, 90), nearContact = pt(107, 93);
+
+// A front paw the skin leaves out stays fully tucked. The far paw is the cat's right, the near paw its left.
+function pawTucks(pose, spec) {
+  return {far: spec.missingFrontPaws.has('right') ? 1 : pose.pawTuckLeft,
+    near: spec.missingFrontPaws.has('left') ? 1 : pose.pawTuckRight};
+}
+
+// Expects a y-down context in cat-local units, already offset by the top padding.
+function draw(g, pose, spec, headroom) {
+  const tucks = pawTucks(pose, spec);
+  const brace = upperBodyBrace(pose, headroom);
+  const body = bodyOutline(brace, spec);
+  drawTail(g, pose, spec, brace);
+  const farPaw = drawFarFrontPaw(g, spec, brace, pawPress(farContact, -1, pose.brace), tucks.far);
+  drawAccessories(g, spec, 'body', false, bodyFrame(brace));
+  drawBody(g, body, farPaw, spec, brace);
+  // Worn over the body but under the near paw, so a cape's hem can reach the ledge.
+  drawAccessories(g, spec, 'body', true, bodyFrame(brace));
+  drawNearFrontPaw(g, body, spec, brace, pose.brace, tucks.near);
+  if (spec.isLonghair) drawLonghairRuff(g, brace, spec);
+  drawHead(g, pose, spec, brace * fullHeadLift);
+  drawDreams(g, pose, spec);
+  drawPetSymbols(g, pose, spec);
+}
+
+// 32 x 32 head for the menu bar, as DrawTrayIcon.
+function drawTrayIcon(g, spec) {
+  g.save();
+  const scale = spec.isLonghair ? 0.33 : 0.36;
+  g.scale(scale, scale);
+  g.translate(spec.isLonghair ? -11 : -15.5, -2);
+  // The icon is the cat's bare head: a hat would be cut off by the menu bar and squeeze the face.
+  drawHead(g, newPose(faceCenter), {...spec, accessories: []}, 0);
+  g.restore();
+}
+
+let hitContext = null;
+function contains(path, p) {
+  if (!hitContext) hitContext = document.createElement('canvas').getContext('2d');
+  return hitContext.isPointInPath(path.path2d, p.x, p.y, 'evenodd');
+}
+
+function hitsPettingArea(cursor, pose, spec, headroom) {
+  if (cursor.x < 0 || cursor.x > GEO.foldedRight + 4 || cursor.y < -headroom || cursor.y > 134) return false;
+  const brace = upperBodyBrace(pose, headroom);
+  const head = positionHead(pose, brace * fullHeadLift, spec.isLonghair);
+  const angle = degrees(head.angle);
+  const dx = cursor.x - head.center.x, dy = cursor.y - head.center.y;
+  const local = pt(Math.cos(angle) * dx + Math.sin(angle) * dy, -Math.sin(angle) * dx + Math.cos(angle) * dy);
+  if (Math.abs(local.x) <= 44 && local.y >= -48 && local.y <= 29) {
+    if (spec.isLonghair) {
+      if (contains(longhairFaceOutline(head.settle, spec.face), local)) return true;
+      for (const side of [-1, 1]) if (contains(longhairEarOutline(side, pose, spec.ears), local)) return true;
+    } else if (contains(shorthairHeadOutline(pose, head.settle, spec.ears), local)) {
+      return true;
+    }
+  }
+  if (cursor.x < 28 || cursor.y < 10) return false;
+  if (contains(bodyOutline(brace, spec), cursor)) return true;
+  if (cursor.y > 98) return false;
+  const tucks = pawTucks(pose, spec);
+  if (tucks.far < 0.5 && contains(farFrontPawOutline(brace, pawPress(farContact, -1, pose.brace)), cursor)) return true;
+  if (tucks.near < 0.5 && contains(nearFrontPawOutline(brace, pawPress(nearContact, 1, pose.brace)), cursor)) return true;
+  return spec.isLonghair && contains(longhairRuffOutline(brace), cursor);
+}
+
+// The resting ear silhouette already leaves a few pixels above it.
+const upperBodyBrace = (pose, headroom) => (pose.brace + 0.085 * pose.purr) * Math.min(1, (headroom + 6) / fullHeadLift);
+
+function drawFurOutline(g, path, spec) {
+  if (spec.outline) strokePath(g, path, spec.outline, spec.isLonghair ? 1 : 0.8, 'butt', 'round');
+}
+
+// Skin marks
+
+function drawMarks(g, marks, frame, include = () => true) {
+  for (const mark of marks) {
+    // Mirrored marks draw the left copy first, as the hand-written skins did.
+    for (const mirrored of mark.mirror ? [true, false] : [false]) {
+      if (!include(mark, mirrored)) continue;
+      const path = markPath(mark, mirrored, frame);
+      let top = Infinity, bottom = -Infinity;
+      if (mark.fadeTo) for (const [, ...points] of path.ops) for (const p of points) { top = Math.min(top, p.y); bottom = Math.max(bottom, p.y); }
+      if (mark.fadeTo && bottom - top > 0.01) {
+        // Top to bottom of every point, control points too, as the apps measure it.
+        const fade = g.createLinearGradient(0, top, 0, bottom);
+        fade.addColorStop(0, css(mark.color));
+        fade.addColorStop(1, css(mark.fadeTo));
+        g.fillStyle = fade;
+        g.fill(path.path2d, 'evenodd');
+      } else fill(g, mark.color, path);
+      if (mark.stroke) strokePath(g, path, mark.stroke, mark.strokeWidth, 'round', 'round');
+    }
+  }
+}
+
+function markPath(mark, mirrored, frame) {
+  const path = new Path();
+  mark.path.forEach((command, index) => {
+    const asleep = mark.asleep && mark.asleep[index].pts, braced = mark.braced && mark.braced[index].pts;
+    const points = command.pts.map((base, j) => {
+      let x = base.x, y = base.y;
+      if (asleep) { x += frame.settle * (asleep[j].x - base.x); y += frame.settle * (asleep[j].y - base.y); }
+      if (braced) { x += frame.brace * (braced[j].x - base.x); y += frame.brace * (braced[j].y - base.y); }
+      if (mirrored) x = -x;
+      return frame.place(mark, mirrored, pt(x, y));
+    });
+    switch (command.k) {
+      case 'M': path.move(points[0]); break;
+      case 'L': path.line(points[0]); break;
+      case 'Q': path.quad(points[0], points[1]); break;
+      case 'C': path.curve(points[0], points[1], points[2]); break;
+      default: path.close();
+    }
+  });
+  return path;
+}
+
+function drawAccessories(g, spec, part, front, frame) {
+  drawMarks(g, spec.accessories.filter(a => a.mark.part === part && a.front === front).map(a => a.mark), frame);
+}
+
+// Tail accessories: x along the tail toward the tip, y across it, from the spine point they are tied at.
+function drawTailAccessories(g, spine, spec) {
+  const worn = spec.accessories.filter(a => a.mark.part === 'tail');
+  for (const item of worn) {
+    const i = Math.round(item.at);
+    const before = spine[Math.max(0, i - 1)], after = spine[Math.min(tailSegments, i + 1)];
+    g.save();
+    g.translate(spine[i].x, spine[i].y);
+    g.rotate(Math.atan2(after.y - before.y, after.x - before.x));
+    drawMarks(g, [item.mark], {settle: 0, brace: 0, place: (mark, mirrored, p) => p});
+    g.restore();
+  }
+}
+
+const earSide = (mark, mirrored) => mirrored || (!mark.mirror && mark.side === 'left') ? -1 : 1;
+const marksOf = (spec, parts) => spec.marks.filter(m => parts.includes(m.part));
+
+// Tail
+
+// The tail's centre line, base to tip, in cat units.
+function tailSpine(pose, longhair, gentle) {
+  const step = (longhair ? 68 : 59) / tailSegments;
+  const restingAngle = pose.tailDirection < 0 ? 0.86 : 0.22;
+  const raisedAngle = 1.77;
+  const points = [longhair ? pt(152, 100) : pt(154, 122)];
+  for (let i = 1; i <= tailSegments; i++) {
+    const u = (i - 0.5) / tailSegments;
+    const blend = Math.min(1, 5.5 * u);
+    const wave = pose.tailWave * 0.75 * Math.pow(u, 0.7) * Math.sin(pose.tailWavePhase - 6.5 * u);
+    const normalAngle = restingAngle * pose.tailMotion + pose.swing * (0.32 + 0.77 * u)
+      + 7.3 * pose.curl * u * Math.sqrt(u) + wave;
+    const tip = Math.max(0, (u - 0.65) / 0.35);
+    // Straight and alert, but for a soft first fifth where a short tail leaves the rump.
+    const root = Math.max(0, 1 - 5 * u);
+    const straightAngle = raisedAngle - (longhair ? 0.22 * (1 - blend) : 0.55 * root * root);
+    // A gentle short tail rises in a hook from the base instead of straightening.
+    const raised = gentle ? 0.72 + 1.16 * u : straightAngle;
+    let angle = blend * normalAngle * (1 - pose.brace) + raised * pose.brace;
+    if (longhair) {
+      const turn = u * u * (3 - 2 * u);
+      const asleep = 0.07 + 0.49 * turn, awake = 0.62 + 2.34 * turn;
+      const rest = asleep + (awake - asleep) * pose.tailMotion;
+      const curl = rest + pose.swing * (0.28 + 0.36 * u) + 1.3 * pose.curl * u + wave;
+      angle = blend * curl * (1 - pose.brace) + (straightAngle + 0.53 * turn) * pose.brace;
+    }
+    angle += pose.tailTwitch * tip * tip;
+    const previous = points[i - 1];
+    points.push(pt(previous.x + pose.tailDirection * step * Math.sin(angle), previous.y + step * Math.cos(angle)));
+  }
+  return points;
+}
+
+function drawTail(g, pose, spec, brace) {
+  const longhair = spec.isLonghair;
+  const points = tailSpine(pose, longhair, spec.huntTail === 'gentle');
+  if (longhair) {
+    drawLonghairTail(g, points, pose.tailDirection < 0, spec, brace);
+    return;
+  }
+
+  const tension = 0.38;
+  const tail = new Path();
+  tail.addCardinal(points, tension);
+  // Edged as the body is: the outline shows 0.8 wide beyond the fill, and the body hides it where the tail goes in.
+  if (spec.outline) strokePath(g, tail, spec.outline, 9.2 + 2 * 0.8, 'round');
+  strokePath(g, tail, spec.tail, 9.2, 'round');
+  for (const band of spec.tailBands) {
+    const stripe = new Path();
+    stripe.addCardinal(points, tension, band.from, band.to - band.from);
+    strokePath(g, stripe, band.color, 9.2);
+    // Only the far end of a band that reaches the tip is rounded.
+    if (band.to === tailSegments) {
+      fillEllipse(g, band.color, points[band.to].x - 4.6, points[band.to].y - 4.6, 9.2, 9.2);
+    }
+  }
+  drawTailAccessories(g, points, spec);
+}
+
+function drawLonghairTail(g, spine, inward, spec, brace) {
+  const n = tailSegments;
+  const front = new Array(n + 1), back = new Array(n + 1);
+  for (let i = 0; i <= n; i++) {
+    const previous = spine[Math.max(0, i - 1)], next = spine[Math.min(n, i + 1)];
+    const dx = next.x - previous.x, dy = next.y - previous.y;
+    const length = Math.hypot(dx, dy);
+    const normal = pt(-dy / length, dx / length);
+    const t = i / n;
+    // A broad middle and a swept, tapered tip trace one continuous brush of fur.
+    const radius = (1 - t) * 6.5 + 12.8 * Math.sin(Math.PI * t);
+    const outerLock = Math.max(0, 1 - Math.abs(i - 16) / (i < 16 ? 5 : 1));
+    const innerLock = Math.max(0, 1 - Math.abs(i - 19) / (i < 19 ? 5 : 1));
+    const outer = radius * (1 + 0.14 * t) + 1.8 * outerLock;
+    const inner = radius * (1 - 0.18 * t) + 1.5 * innerLock;
+    front[i] = pt(spine[i].x + outer * normal.x, spine[i].y + outer * normal.y);
+    back[n - i] = pt(spine[i].x - inner * normal.x, spine[i].y - inner * normal.y);
+  }
+  // Tail space: x runs along the spine in segments 0...24, y across it, ±1 at the plume's edges.
+  const tuft = (mark, mirrored, p) => {
+    const s = Math.min(Math.max(p.x, 0), n);
+    const i = Math.min(Math.floor(s), n - 1), f = s - i;
+    const lerp = (a, b) => pt(a.x + f * (b.x - a.x), a.y + f * (b.y - a.y));
+    const center = lerp(spine[i], spine[i + 1]);
+    const edge = p.y >= 0 ? lerp(front[i], front[i + 1]) : lerp(back[n - i], back[n - i - 1]);
+    const amount = Math.abs(p.y);
+    return pt(center.x + amount * (edge.x - center.x), center.y + amount * (edge.y - center.y));
+  };
+  // Follow the spine through the bend so the outer arc stays soft even at full curl.
+  const plume = new Path();
+  plume.addCardinal(front, 0.42);
+  plume.addCardinal(back, 0.42);
+  plume.close();
+
+  g.save();
+  // The plume is wider than the other tails, so reserve room for its edge when folded inward.
+  if (inward) g.translate(-Math.max(0, plume.maxX() - (GEO.foldedRight - 1.5)), 0);
+  fill(g, spec.tail, plume, true);
+  g.save();
+  clipTo(g, plume, true);
+  drawMarks(g, marksOf(spec, ['tail']), {settle: 0, brace, place: tuft});
+  g.restore();
+  drawFurOutline(g, plume, spec);
+  drawTailAccessories(g, spine, spec);
+  g.restore();
+}
+
+// Head
+
+// A longhair's fluffy body hangs lower than a shorthair's, so its sleeping head sinks further to lie level with
+// the belly, like a loaf on the ledge.
+const longhairSleepDrop = 3;
+
+function positionHead(pose, lift, longhair) {
+  const center = pt(faceCenter.x + lift * 0.12, faceCenter.y - lift);
+  const gaze = gazeAt(pose.headCursor ?? pose.cursor, center, pose.alert * (1 - 0.65 * pose.nuzzle));
+  const droop = 1 - pose.alert;
+  const settle = droop * droop;
+  const nudge = {x: pose.headNudge.x - 1.4 * pose.nuzzle, y: pose.headNudge.y - 0.8 * pose.nuzzle,
+    angle: pose.headNudge.angle - 4.8 * pose.nuzzle};
+  return {gaze,
+    center: pt(center.x + gaze.x * 1.6 + settle * 5.5 + pose.grooveTilt * 1.2 + nudge.x,
+      center.y + gaze.y * 1.25 + droop * (5.8 + (longhair ? longhairSleepDrop : 0)) + pose.grooveNod * 2.4 + nudge.y),
+    angle: -4 * gaze.x - 17 * droop + 5 * pose.grooveTilt + nudge.angle, settle};
+}
+
+// `twitch` flicks one ear; a yawn lays both out to the sides.
+function earPoint(side, x, y, twitch, yawn) {
+  const flick = Math.max(0, side * twitch);
+  const tip = Math.min(Math.max((-y - 22) / 17, 0), 1);
+  return pt(x + side * (5.3 * flick + 5 * yawn) * tip, y + (3.3 * flick + 3.6 * yawn) * tip);
+}
+
+// How much wider a sleeping shorthair's lower cheek spreads than the original squash.
+const cheekSpread = 1.8;
+
+function easeStep(t) {
+  const u = clamp01(t);
+  return u * u * (3 - 2 * u);
+}
+
+// Asleep, the head tilts down to the left, but the ledge holds up the fur of the lower left cheek: whatever
+// would sink below the chin's level is pressed back up to it and spreads sideways, so that edge stays level.
+function longhairCheek(x, y, settle) {
+  const contact = Math.max(y, 0) * settle;
+  const p = pt(x - contact * 0.08, y - contact * 0.19);
+  const droop = Math.sqrt(settle);
+  const tilt = rotation(degrees(-17 * droop));
+  const upright = apply(tilt, p);
+  // The ledge meets the cheek at the level of this point on the lower left of the face.
+  const below = upright.y - apply(tilt, pt(-28, 14)).y;
+  if (!(below > 0 && droop > 0)) return p;
+  // Only the left cheek rests on the ledge; the chin and the right side keep their shape.
+  const press = below * 0.85 * droop * easeStep((-x - 8) / 14);
+  return apply(rotation(-degrees(-17 * droop)), pt(upright.x - press * 0.6, upright.y - press));
+}
+
+// A worn thing's volume: each point stands out from its depth by the height of an ellipsoid over the dome's ellipse,
+// so a hat's crown turns further than its rim. HEAD_DOME is the front of the head, flattening to nothing at its edge.
+const HEAD_DOME = {cx: 0, cy: 0, rx: 32, ry: 30, h: 16};
+const domeDepth = (d, p, base) => {
+  const u = (p.x - d.cx) / d.rx, v = (p.y - d.cy) / d.ry;
+  return base + d.h * Math.sqrt(Math.max(1 - u * u - v * v, 0));
+};
+function headFrame(pose, head) {
+  return {settle: head.settle, brace: 0, place: (mark, mirrored, p) => {
+    if (mark.space === 'skull') return longhairCheek(p.x, p.y, head.settle);
+    if (mark.space === 'ear') return earPoint(earSide(mark, mirrored), p.x, p.y, pose.earTwitch, pose.yawn);
+    // Worn on the head with no depth of its own, a thing lies on the head's curved front.
+    const base = q => mark.onHead ? domeDepth(HEAD_DOME, q, 0) : mark.depth;
+    if (!mark.dome) return head.gaze.project(p.x, p.y, base(p));
+    // A hat turns sideways with its curve but moves up and down as one piece, with the top of the head it sits on.
+    // A dome with its own base turns and tips as one rigid piece on that base, so a brim low on the forehead doesn't
+    // slide past a crown above the skull, and a small crown neither shears nor lifts off the head.
+    const d = mark.dome, crown = pt(d.cx, d.cy - d.ry);
+    return head.gaze.project(p.x, p.y, domeDepth(d, p, d.base ?? base(p)), d.base ?? base(crown));
+  }};
+}
+
+function drawHead(g, pose, spec, lift) {
+  const head = positionHead(pose, lift, spec.isLonghair);
+  const gaze = head.gaze;
+  const frame = headFrame(pose, head);
+  g.save();
+  g.translate(head.center.x, head.center.y);
+  g.rotate(degrees(head.angle));
+  drawAccessories(g, spec, 'head', false, frame);
+  let silhouette;
+  if (spec.isLonghair) {
+    for (const side of [-1, 1]) {
+      const ear = longhairEarOutline(side, pose, spec.ears);
+      fill(g, spec.ear, ear);
+      drawFurOutline(g, ear, spec);
+      g.save();
+      clipTo(g, ear);
+      drawMarks(g, marksOf(spec, ['ear']), frame, (mark, mirrored) => earSide(mark, mirrored) === side);
+      g.restore();
+    }
+    silhouette = longhairFaceOutline(head.settle, spec.face);
+    fill(g, spec.faceColor, silhouette);
+  } else {
+    silhouette = shorthairHeadOutline(pose, head.settle, spec.ears);
+    fill(g, spec.coat, silhouette);
+  }
+  g.save();
+  clipTo(g, silhouette);
+  drawMarks(g, marksOf(spec, ['head']), frame);
+  g.restore();
+  if (spec.isLonghair) {
+    if (spec.faceOutline) strokePath(g, silhouette, spec.faceOutline, spec.faceOutlineWidth, 'butt', 'round');
+  } else {
+    drawFurOutline(g, silhouette, spec);
+  }
+
+  if (spec.ears === 'folded') {
+    g.save();
+    clipTo(g, silhouette);
+    for (const side of [-1, 1]) {
+      const offset = side < 0 ? -3 : 0;
+      const p = (x, y) => earPoint(side, side * (x + offset), y, pose.earTwitch, pose.yawn);
+      stroke(g, [p(15, -23), p(18, -19), p(24, -17), p(28, -23)], spec.crease, 1.2);
+    }
+    g.restore();
+  }
+  drawChatterMouth(g, gaze, pose, spec);
+  const look = gazeAt(pose.cursor, pt(faceCenter.x + lift * 0.12, faceCenter.y - lift), pose.alert * (1 - 0.65 * pose.nuzzle));
+  for (const side of [-1, 1]) {
+    drawEye(g, side, gaze, look, pose, spec);
+    if (spec.isLonghair) {
+      for (const row of [0, 1]) {
+        const w = (x, y) => gaze.project(side * x, y, 10);
+        stroke(g, [w(15 + row, 9 + 3 * row), w(20, 8 + 3 * row), w(26, 7 + 4 * row), w(32 - row, 8 + 5 * row)],
+          spec.whisker, 0.65);
+      }
+    } else {
+      drawWhiskers(g, side, gaze, side < 0 ? head.settle : 0, spec.whisker);
+    }
+  }
+  drawChatterMarks(g, pose);
+  drawAccessories(g, spec, 'head', true, frame);
+  g.restore();
+}
+
+function drawEyeLayers(g, spec, closed, settle, brace, place) {
+  for (const layer of spec.eyeLayers) {
+    if (layer.closed === closed) drawMarks(g, [layer], {settle, brace, place: (_, __, p) => place(layer, p)});
+  }
+}
+
+function drawEye(g, side, gaze, look, pose, spec) {
+  const center = gaze.project(side * 13.6, -1, 15);
+  const radiusX = 9.7 * (1 - side * gaze.x * 0.17);
+  const radiusY = 9.1 * (1 - Math.abs(gaze.y) * 0.14);
+  g.save();
+  g.translate(center.x, center.y);
+  g.rotate(degrees(side * 3.4 + gaze.x * 2));
+
+  if (pose.eyeOpen < 0.18) {
+    const lidAlert = spec.isLonghair && pose.squint > 0 ? 0 : pose.alert;
+    const tint = (resting, awake) => Math.floor(resting + (awake - resting) * lidAlert);
+    const lid = argb(255, tint(spec.eyelid.r, spec.iris.r), tint(spec.eyelid.g, spec.iris.g),
+      tint(spec.eyelid.b, spec.iris.b));
+    const lidWidth = radiusX * (0.77 + 0.23 * pose.alert);
+    const lidCurve = 2.1 - 3.5 * pose.squint;
+    if (!spec.eyeLayers.some(layer => layer.closed && !layer.over)) {
+      stroke(g, [pt(-lidWidth, 0), pt(-lidWidth * 0.48, lidCurve), pt(lidWidth * 0.43, lidCurve), pt(lidWidth, 0)],
+        lid, 1.35 + 0.4 * pose.squint);
+    }
+    drawEyeLayers(g, spec, true, 1 - pose.alert, pose.hunt, (layer, p) => {
+      const u = side * p.x / 9.7;
+      return pt(u * lidWidth, p.y + 0.75 * lidCurve * Math.max(0, 1 - u * u));
+    });
+    g.restore();
+    return;
+  }
+  g.scale(1, pose.eyeOpen);
+  // While the head is still turning, the pupils lead it, but never leave the eye.
+  const ahead = (eye, head) => Math.min(Math.max(eye + 0.8 * (eye - head), -1.35), 1.35);
+  const pupilX = ahead(look.x, gaze.x) * (2.1 - 1.0 * pose.hunt);
+  const pupilY = ahead(look.y, gaze.y) * (1.65 - 0.72 * pose.hunt);
+  const openLayers = () => drawEyeLayers(g, spec, false, 1 - pose.alert, pose.hunt, (layer, p) =>
+    pt(side * p.x * radiusX / 9.7 + (layer.followPupil ? pupilX : 0), p.y * radiusY / 9.1 + (layer.followPupil ? pupilY : 0)));
+  if (spec.eyeLayers.some(layer => !layer.closed && !layer.over)) {
+    openLayers();
+    g.restore();
+    return;
+  }
+  fillEllipse(g, spec.iris, -radiusX, -radiusY, 2 * radiusX, 2 * radiusY);
+  const huntPupil = Math.min(radiusX, radiusY) - Math.hypot(pupilX, pupilY) - 1.65;
+  const slitX = radiusX * 0.24, slitY = radiusY * 0.72;
+  const pupilRadiusX = slitX + (huntPupil - slitX) * pose.hunt;
+  const pupilRadiusY = slitY + (huntPupil - slitY) * pose.hunt;
+  fillEllipse(g, spec.pupil, pupilX - pupilRadiusX, pupilY - pupilRadiusY, 2 * pupilRadiusX, 2 * pupilRadiusY);
+  const shine = Math.max(spec.eyeShine, (pose.hunt - 0.20) / 0.80);
+  if (shine > 0) {
+    const size = 2.7 * shine;
+    fillEllipse(g, argb(Math.floor(237 * shine), 255, 255, 247), pupilX - 0.47 * pupilRadiusX,
+      pupilY - 0.56 * pupilRadiusY, size, size);
+  }
+  openLayers();
+  g.restore();
+}
+
+function drawWhiskers(g, side, gaze, cheekPress, whisker) {
+  for (let r = 0; r < 3; r++) {
+    const y = 9 + r * 3.2 - cheekPress * (1.2 + 1.9 * r);
+    const lift = 2.2 - r * (2.25 - 0.32 * cheekPress);
+    stroke(g, [gaze.project(side * 18.7, y, 13), gaze.project(side * 22.2, y - lift * 0.6, 11),
+      gaze.project(side * 25.4, y - lift, 9), gaze.project(side * (29.1 - r * 0.4 + 1.2 * cheekPress), y - lift, 7)],
+    whisker, 0.85);
+  }
+}
+
+function shorthairHeadOutline(pose, settle, ears) {
+  const squash = settle * cheekSpread;
+  const cheekEdge = -31 - 1.5 * squash;
+  // The two lowest curves flatten and widen the cheek as the head settles onto the ledge.
+  const ear = (side, x, y) => earPoint(side, x, y, pose.earTwitch, pose.yawn);
+  const path = new Path();
+  const forehead = [pt(cheekEdge, 4), pt(-32, -5), pt(-28, -12), pt(-24, -17)];
+  if (ears === 'folded') {
+    path.addBeziers([...forehead,
+      ear(-1, -27, -23), ear(-1, -25, -27), ear(-1, -20, -27),
+      ear(-1, -16, -27), ear(-1, -13, -24), pt(-9, -23),
+      pt(-3, -24), pt(6, -24), pt(12, -22),
+      ear(1, 16, -24), ear(1, 22, -28), ear(1, 27, -28),
+      ear(1, 32, -28), ear(1, 34, -24), pt(30, -15),
+      pt(35, -10), pt(38, -3), pt(38, 5)]);
+  } else {
+    path.addBeziers([...forehead,
+      ear(-1, -25, -24), ear(-1, -24, -34), ear(-1, -22, -39),
+      ear(-1, -21, -42), ear(-1, -18, -41), ear(-1, -16, -38),
+      ear(-1, -12, -33), ear(-1, -8.5, -28), pt(-5.5, -24.2),
+      pt(0, -25.8), pt(6.5, -25.8), pt(12, -24.2),
+      ear(1, 16, -29), ear(1, 23, -35), ear(1, 28, -37),
+      ear(1, 31, -38.4), ear(1, 33, -36.4), ear(1, 33, -33),
+      ear(1, 33, -26), pt(32, -20), pt(30, -15), pt(35, -10), pt(38, -3), pt(38, 5)]);
+  }
+  path.addBeziers([pt(38, 5), pt(38.5, 14), pt(33, 21.5), pt(25, 24),
+    pt(10, 28 - 0.5 * settle), pt(-9 - 5 * squash, 27 - 8.3 * settle),
+    pt(-20 - 3 * squash, 22 - 6 * settle), pt(-27 - 4 * squash, 19 - 5.5 * settle),
+    pt(-31 - 6 * squash, 13 - 4 * settle), pt(cheekEdge, 4)]);
+  path.close();
+  return path;
+}
+
+function longhairEarOutline(side, pose, ears) {
+  const p = (x, y) => earPoint(side, x * side, y, pose.earTwitch, pose.yawn);
+  if (ears === 'tufted') {
+    return outline([p(10, -20), p(14, -27), p(23, -35), p(26, -39),
+      p(27, -41), p(28, -43), p(28, -45),
+      p(29, -44), p(29, -42), p(29, -41),
+      p(31, -43), p(32, -46), p(32, -47),
+      p(33, -42), p(31, -39), p(31, -36),
+      p(32, -29), p(32, -21), p(29, -13),
+      p(23, -14), p(16, -18), p(10, -20)]);
+  }
+  return outline([p(10, -20), p(14, -27), p(24, -39), p(28, -39),
+    p(32, -38), p(32, -24), p(29, -13),
+    p(23, -14), p(16, -18), p(10, -20)]);
+}
+
+function longhairFaceOutline(settle, face) {
+  const c = (x, y) => longhairCheek(x, y, settle);
+  if (face === 'round') {
+    // Full, rounded cheeks with just two short locks at the sides.
+    return outline([c(0, -28), c(18, -28), c(31, -18), c(35, -5),
+      c(36, -2), c(37, 1), c(39, 3),
+      c(37, 3), c(36, 3), c(35, 2),
+      c(37, 7), c(38, 11), c(38, 14),
+      c(36, 13), c(35, 13), c(33, 12),
+      c(30, 23), c(15, 28), c(0, 28),
+      c(-15, 28), c(-30, 23), c(-33, 12),
+      c(-35, 13), c(-36, 13), c(-38, 14),
+      c(-38, 11), c(-37, 7), c(-35, 2),
+      c(-36, 3), c(-37, 3), c(-39, 3),
+      c(-37, 1), c(-36, -2), c(-35, -5),
+      c(-31, -18), c(-18, -28), c(0, -28)]);
+  }
+  return outline([c(-33, -9), c(-29, -21), c(-15, -28), c(-2, -28),
+    c(14, -29), c(27, -22), c(32, -14),
+    c(35, -10), c(36, -7), c(39, -5),
+    c(38, -5), c(36, -5), c(35, -5),
+    c(38, -2), c(39, 4), c(42, 9),
+    c(40, 10), c(37, 9), c(35, 8),
+    c(38, 15), c(35, 21), c(32, 24),
+    c(32, 21), c(31, 19), c(30, 18),
+    c(27, 22.5), c(22, 26), c(14, 27.3),
+    c(9, 28.1), c(4.5, 28.4), c(0, 28.4),
+    c(-8, 28.4), c(-21, 26), c(-28, 19),
+    c(-29, 20), c(-30, 21), c(-30, 23),
+    c(-35, 21), c(-38, 16), c(-37, 10),
+    c(-38, 11), c(-40, 12), c(-42, 12),
+    c(-42, 6), c(-39, 0), c(-36, -4),
+    c(-37, -4), c(-38, -4), c(-39, -4),
+    c(-37, -5), c(-34, -7), c(-33, -9)]);
+}
+
+function drawYawn(g, gaze, pose) {
+  const open = pose.yawn, wide = 3.4 + 4.4 * open, top = 13.6 - 1.4 * open, drop = 11.8 * open;
+  const p = (x, y) => gaze.project(x, y, 16);
+  const mouth = outline([p(-wide, top + 0.6), p(-wide * 0.5, top - 0.9), p(wide * 0.5, top - 0.9), p(wide, top + 0.6),
+    p(wide * 1.12, top + drop * 0.55), p(wide * 0.62, top + drop), p(0, top + drop),
+    p(-wide * 0.62, top + drop), p(-wide * 1.12, top + drop * 0.55), p(-wide, top + 0.6)]);
+  const alpha = Math.floor(255 * easeStep(open * 5));
+  // The same for every cat: a colour chosen for the small chattering mouth can turn into a black hole this wide.
+  fill(g, {...mouthRed, a: alpha}, mouth);
+  g.save();
+  clipTo(g, mouth);
+  fill(g, argb(alpha, 240, 138, 146),
+    outline([p(-wide * 0.62, top + drop * 1.2), p(-wide * 0.7, top + drop * 0.5), p(-wide * 0.2, top + drop * 0.46),
+      p(0, top + drop * 0.56), p(wide * 0.2, top + drop * 0.46), p(wide * 0.7, top + drop * 0.5),
+      p(wide * 0.62, top + drop * 1.2)]));
+  for (const side of [-1, 1]) {
+    const fang = new Path();
+    fang.addLines([p(side * wide * 0.44, top - 1), p(side * wide * 0.86, top - 0.4), p(side * wide * 0.66, top + 3.6 * open)]);
+    fang.close();
+    fill(g, argb(alpha, 255, 246, 221), fang);
+  }
+  g.restore();
+}
+
+function drawChatterMouth(g, gaze, pose, spec) {
+  if (pose.yawn > 0) { drawYawn(g, gaze, pose); return; }
+  if (pose.chatter <= 0) return;
+  const jawPulse = pose.chatterAge < 0 ? 0 : 0.5 + 0.5 * Math.sin(51 * pose.chatterAge);
+  const jaw = pose.chatter * (3.3 + 1.6 * jawPulse);
+  const opacity = Math.floor(255 * pose.chatter);
+  const p = (x, y) => gaze.project(x, y, 16);
+  fill(g, argb(opacity, spec.mouth.r, spec.mouth.g, spec.mouth.b),
+    outline([p(-8, 15), p(-5, 14.2), p(5, 14.2), p(8, 15),
+      p(7, 15 + jaw), p(3, 15.5 + jaw), p(0, 15.5 + jaw),
+      p(-3, 15.5 + jaw), p(-7, 15 + jaw), p(-8, 15)]));
+  for (const side of [-1, 1]) {
+    const fang = new Path();
+    fang.addLines([p(2.9 * side, 14.8), p(6.2 * side, 14.6), p(4.8 * side, 14.8 + 3.7 * pose.chatter)]);
+    fang.close();
+    fill(g, argb(opacity, 255, 246, 221), fang);
+  }
+}
+
+function drawChatterMarks(g, pose) {
+  let left = 45;
+  [...pose.chatterCode].forEach((mark, i) => {
+    const dash = mark === '-';
+    const markWidth = dash ? 12.9 : 4.3;
+    const center = left + markWidth * 0.5;
+    left += markWidth + 3.4;
+    const phase = (pose.chatterAge - i * chatterMarkStagger) / chatterMarkLifetime;
+    if (phase <= 0 || phase >= 1) return;
+
+    const opacity = pose.chatter * Math.sin(Math.PI * phase);
+    const x = center + 4.8 * phase, y = -3 - 7 * phase;
+    const edge = argb(Math.floor(160 * opacity), 63, 49, 57);
+    const ink = argb(Math.floor(245 * opacity), 255, 226, 177);
+    if (dash) {
+      const line = [pt(x - 4.85, y), pt(x - 1.6, y), pt(x + 1.6, y), pt(x + 4.85, y)];
+      stroke(g, line, edge, 3.2);
+      stroke(g, line, ink, 1.75);
+    } else {
+      fillEllipse(g, edge, x - 2.15, y - 2.15, 4.3, 4.3);
+      fillEllipse(g, ink, x - 1.42, y - 1.42, 2.84, 2.84);
+    }
+  });
+}
+
+// Body
+
+const bodyFrame = brace => ({settle: 0, brace, place: (mark, mirrored, p) => p});
+
+// Reflect the last shoulder handle in proportion to the next span, at every lift.
+function bodyOutline(brace, spec) {
+  const backY = spec.isLonghair ? 39 - 5 * brace : 46 - 6 * brace;
+  if (spec.isLonghair) {
+    return outline([pt(56, 60 - 19 * brace), pt(66, 36 - 20 * brace), pt(103, 33 - 9 * brace), pt(125, backY),
+      pt(143, backY + (6 + 4 * brace) * 18 / 22), pt(155, 54), pt(161, 68),
+      pt(160, 68), pt(159, 68), pt(158, 68),
+      pt(164, 77), pt(167, 88), pt(165, 100),
+      pt(164, 98), pt(163, 97), pt(162, 96),
+      pt(162, 106), pt(158, 113), pt(151, 117),
+      pt(151, 115), pt(150, 114), pt(149, 113),
+      pt(145, 114), pt(139, 110), pt(136, 104),
+      pt(131, 92), pt(127, 83), pt(113, 84 + 3 * brace),
+      pt(95, 86 + 2 * brace), pt(72, 91), pt(58, 78 - 5 * brace),
+      pt(54, 74 - 11 * brace), pt(53, 65 - 15 * brace), pt(56, 60 - 19 * brace)]);
+  }
+  const path = new Path();
+  path.addBeziers([pt(62, 52 - 22 * brace), pt(80, 42 - 22 * brace), pt(106, 43 - 12 * brace), pt(127, backY)]);
+  path.addBeziers([pt(127, backY), pt(166.5, backY + (3 + 6 * brace) * 39.5 / 21), pt(171, 107), pt(161.5 + 1.5 * brace, 127 - 3.5 * brace),
+    pt(158.65 + 1.95 * brace, 133 - 4.55 * brace), pt(149, 133 - 3.5 * brace), pt(143, 127 - 2 * brace),
+    pt(138, 122 - 0.75 * brace), pt(139, 111), pt(137, 101),
+    pt(135, 91), pt(129, 84), pt(117, 81 + 4 * brace)]);
+  path.addBeziers([pt(117, 81 + 4 * brace), pt(105, 78 + 8 * brace), pt(93, 80 + 5 * brace),
+    pt(82, 79 + 3 * brace), pt(71, 78 + brace), pt(59, 79 - 5 * brace),
+    pt(53, 76 - 12 * brace)]);
+  path.addBeziers([pt(53, 76 - 12 * brace), pt(47, 73 - 19 * brace), pt(49, 66 - 20 * brace),
+    pt(53, 60 - 22 * brace), pt(55, 56 - 22 * brace), pt(58, 54 - 22 * brace),
+    pt(62, 52 - 22 * brace)]);
+  path.close();
+  return path;
+}
+
+function drawBody(g, body, farPaw, spec, brace) {
+  fill(g, spec.coat, body);
+  g.save();
+  clipTo(g, body);
+  drawMarks(g, marksOf(spec, ['body']), bodyFrame(brace));
+  g.restore();
+  g.save();
+  if (farPaw) clipOutside(g, farPaw);
+  drawFurOutline(g, body, spec);
+  g.restore();
+}
+
+function longhairRuffOutline(brace) {
+  // The collar is rooted at the moving shoulder and falls between the two planted paws.
+  const p = (x, y) => pt(x, y - 22 * brace * Math.min(Math.max((100 - y) / 54, 0), 1));
+  return outline([p(28, 62), p(31, 49), p(61, 35), p(80, 42),
+    p(94, 44), p(98, 55), p(106, 62),
+    p(104, 62), p(102, 62), p(101, 62),
+    p(106, 68), p(108, 74), p(107, 80),
+    p(106, 78), p(104, 76), p(102, 76),
+    p(101, 84), p(94, 90), p(87, 92),
+    p(88, 90), p(88, 88), p(87, 87),
+    p(86, 91), p(82, 94), p(78, 96),
+    p(77, 92), p(74, 88), p(71, 86),
+    p(65, 85), p(60, 84), p(56, 81),
+    p(57, 81), p(58, 80), p(58, 80),
+    p(42, 83), p(30, 74), p(28, 62)]);
+}
+
+function drawLonghairRuff(g, brace, spec) {
+  const bib = longhairRuffOutline(brace);
+  fill(g, spec.ruff, bib);
+  if (spec.ruffEdge) strokePath(g, bib, spec.ruffEdge, 0.9, 'butt', 'round');
+  g.save();
+  clipTo(g, bib);
+  drawMarks(g, marksOf(spec, ['ruff']), bodyFrame(brace));
+  g.restore();
+}
+
+// Paws
+
+// Shrinks a paw toward the belly line, narrowing it as it retracts.
+function tuckTransform(centerX, tuck) {
+  const sx = 1 - 0.35 * tuck, sy = 1 - 0.95 * tuck;
+  return {a: sx, b: 0, c: 0, d: sy, e: centerX - sx * centerX, f: 74 - sy * 74};
+}
+const invertScale = m => ({a: 1 / m.a, b: 0, c: 0, d: 1 / m.d, e: -m.e / m.a, f: -m.f / m.d});
+
+function drawToeCreases(g, foot, crease) {
+  stroke(g, [foot.toe(-4.3, -8), foot.toe(-4.3, -5.8), foot.toe(-3.5, -3.5), foot.toe(-2.4, -2.1)], crease, 0.9);
+  stroke(g, [foot.toe(1.6, -8.5), foot.toe(1.6, -6.1), foot.toe(2.3, -3.9), foot.toe(3.6, -2.4)], crease, 0.9);
+}
+
+const pawFrame = (foot, lift) => ({settle: 0, brace: lift, place: (mark, mirrored, p) => mark.space === 'foot' ? foot.toe(p.x, p.y) : p});
+
+function farFrontPawOutline(lift, foot) {
+  return outline([pt(58, 65 - 17 * lift), pt(65, 59 - 18 * lift), pt(77, 62 - 14 * lift), pt(80, 70 - 13 * lift),
+    pt(82, 74 - 7 * lift), pt(83, 77 - 3 * lift), foot(82, 79),
+    foot(81, 85), foot(76, 90), foot(70, 90),
+    foot(63, 90), foot(59, 85), foot(59, 79),
+    pt(59, 75 - 5 * lift), pt(55, 70 - 11 * lift), pt(58, 65 - 17 * lift)]);
+}
+
+function nearFrontPawOutline(lift, foot) {
+  return outline([pt(99, 65 - 19 * lift), pt(108, 61 - 17 * lift), pt(119 - 4 * lift, 65 - 12 * lift),
+    pt(121 - 4 * lift, 75 - 9 * lift), pt(122 - 3 * lift, 82 - 5 * lift), foot(115, 92), foot(108, 93),
+    foot(101, 95), foot(95, 90), foot(95, 84),
+    pt(93 + 2 * lift, 80 - 4 * lift), pt(91 + 4 * lift, 73 - 10 * lift), pt(94 + 2 * lift, 69 - 15 * lift),
+    pt(95 + 2 * lift, 67 - 17 * lift), pt(97, 66 - 18 * lift), pt(99, 65 - 19 * lift)]);
+}
+
+function paintPaw(g, paw, spec, parts, foot, lift) {
+  fill(g, spec.coat, paw);
+  g.save();
+  clipTo(g, paw);
+  drawMarks(g, marksOf(spec, parts), pawFrame(foot, lift));
+  g.restore();
+}
+
+// Returns the painted paw outline so the body edge can skip it.
+function drawFarFrontPaw(g, spec, lift, foot, tuck) {
+  if (tuck >= 0.999) return null;
+  const paw = farFrontPawOutline(lift, foot);
+  const paint = () => {
+    paintPaw(g, paw, spec, ['farPaw', 'paws'], foot, lift);
+    drawFurOutline(g, paw, spec);
+    drawToeCreases(g, foot, spec.crease);
+  };
+  if (tuck <= 0) {
+    paint();
+    return paw;
+  }
+  // The paw retracts into the belly; the body hides whatever has already gone inside.
+  const fold = tuckTransform(70, tuck);
+  g.save();
+  g.transform(fold.a, fold.b, fold.c, fold.d, fold.e, fold.f);
+  paint();
+  g.restore();
+  return paw.transformed(fold);
+}
+
+function drawNearFrontPaw(g, body, spec, lift, press, tuck) {
+  if (tuck >= 0.999) return;
+  const foot = pawPress(nearContact, 1, press);
+  const paw = nearFrontPawOutline(lift, foot);
+  const paint = bodyHere => {
+    paintPaw(g, paw, spec, ['nearPaw', 'paws'], foot, lift);
+    g.save();
+    clipOutside(g, bodyHere);
+    drawFurOutline(g, paw, spec);
+    g.restore();
+    drawToeCreases(g, foot, spec.crease);
+  };
+  if (tuck <= 0) {
+    paint(body);
+    return;
+  }
+  // The paw retracts into the belly; the body hides whatever has already gone inside.
+  g.save();
+  clipOutside(g, body);
+  const fold = tuckTransform(107, tuck);
+  g.transform(fold.a, fold.b, fold.c, fold.d, fold.e, fold.f);
+  paint(body.transformed(invertScale(fold)));
+  g.restore();
+}
+
+// Floating symbols
+
+function highBackAccessory(spec) {
+  return spec.accessories.some(a => a.mark.part === 'body'
+    && a.mark.path.some(command => command.pts.some(p => p.x >= 90 && p.x <= 145 && p.y < 38)));
+}
+
+function drawDreams(g, pose, spec) {
+  const compact = pose.dreamCount > 0 && highBackAccessory(spec);
+  for (let i = 0; i < pose.dreamCount; i++) {
+    const phase = (pose.dreamAge - i * dreamStagger) / dreamLifetime;
+    if (phase <= 0 || phase >= 1) continue;
+    const opacity = Math.sin(Math.PI * phase);
+    // Slows as it rises, like a sleeper's breath.
+    const rise = phase * (1.5 - 0.5 * phase);
+    const x = compact ? 131 + 9 * i + 5 * rise : 98 + 14 * i + 10 * rise;
+    const y = 31 - (compact ? 8 : 6) * i - 15 * rise;
+    const size = 6.7 + 1.6 * i + 1.7 * phase;
+    const p = (u, v) => pt(x + size * u, y + size * v);
+    const letter = new Path();
+    letter.addBeziers([p(0, 0), p(0.27, -0.07), p(0.65, -0.10), p(0.94, -0.09),
+      p(0.74, 0.24), p(0.28, 0.60), p(0.04, 0.94),
+      p(0.34, 0.88), p(0.73, 0.84), p(1, 0.85)]);
+    strokePath(g, letter, argb(Math.floor(215 * opacity), 255, 252, 246), 0.26 * size + 1.5, 'round', 'round');
+    strokePath(g, letter, argb(Math.floor(255 * opacity), 113, 108, 151), 0.26 * size, 'round', 'round');
+  }
+}
+
+function drawPetSymbols(g, pose, spec) {
+  const start = pose.petSymbolCount > 0 && highBackAccessory(spec) ? 135 : 102;
+  for (let i = 0; i < pose.petSymbolCount; i++) {
+    const phase = (pose.petSymbolAge - i * petSymbolStagger) / petSymbolLifetime;
+    if (phase <= 0 || phase >= 1) continue;
+    const opacity = Math.min(1, phase * 7) * Math.min(1, (1 - phase) * 2.6);
+    const drift = Math.sin(2 * Math.PI * phase);
+    const sway = i === 0 ? -drift : drift;
+    const x = start + 15 * i + 8 * phase + 1.7 * sway;
+    const y = 32 - 6 * i - 18 * phase - 0.8 * drift;
+    const pop = Math.min(1, phase * 5) - 1;
+    const size = (i === 0 ? 6 : 4.6) * (1 + pop * pop * (1.55 * pop + 1));
+    const tilt = pose.petIsNote ? 0 : (i === 0 ? -0.16 : 0.21) + 0.12 * sway;
+    // Lands plump and settles like jelly.
+    const jelly = 0.14 * Math.exp(-7 * phase) * Math.sin(16 * phase);
+    const p = (dx, dy) => pt(x + size * (1 + jelly) * (dx - tilt * dy), y + size * (1 - jelly) * (dy + tilt * dx));
+    const symbol = pose.petIsNote
+      // One continuous eighth-note silhouette stays legible at desktop scale.
+      ? outline([p(0, -1.25), p(0.18, -1.05), p(0.99, -0.95), p(0.81, -0.18),
+        p(0.72, -0.43), p(0.47, -0.5), p(0.25, -0.54),
+        p(0.25, -0.2), p(0.25, 0.26), p(0.25, 0.56),
+        p(0.25, 1.08), p(-0.71, 1.32), p(-0.84, 0.85),
+        p(-1.0, 0.42), p(-0.4, 0.09), p(0, 0.25),
+        p(0, 0), p(0, -0.87), p(0, -1.25)])
+      : outline([p(0, -0.31), p(-0.50, -1.19), p(-1.22, -0.64), p(-0.92, 0.01),
+        p(-0.72, 0.45), p(-0.23, 0.85), p(0, 0.96),
+        p(0.23, 0.85), p(0.72, 0.45), p(0.92, 0.01),
+        p(1.22, -0.64), p(0.50, -1.19), p(0, -0.31)]);
+    const fillAlpha = Math.floor(246 * opacity), edgeAlpha = Math.floor(220 * opacity);
+    fill(g, pose.petIsNote ? argb(fillAlpha, 43, 43, 46) : argb(fillAlpha, 255, 151, 184), symbol);
+    strokePath(g, symbol, pose.petIsNote ? argb(edgeAlpha, 115, 115, 119) : argb(edgeAlpha, 185, 82, 119), 0.85,
+      'butt', 'round');
+    if (!pose.petIsNote) {
+      stroke(g, [p(-0.69, -0.20), p(-0.68, -0.36), p(-0.57, -0.46), p(-0.44, -0.46)],
+        argb(Math.floor(222 * opacity), 255, 249, 227), 0.18 * size);
+    }
+  }
+}
+
+// Animation: port of Animation.swift. Times are seconds on one monotonic clock.
+
+const approach = (value, target, step) => value + Math.min(Math.max(target - value, -step), step);
+const longAgo = -1e9;
+// Eases from key to key: [time, value].
+function keyed(t, keys) {
+  const next = keys.findIndex(key => key[0] > t);
+  if (next < 0) return keys[keys.length - 1][1];
+  if (next === 0) return keys[0][1];
+  const a = keys[next - 1], b = keys[next];
+  return a[1] + (b[1] - a[1]) * easeStep((t - a[0]) / (b[0] - a[0]));
+}
+// How far the lids are shut in a blink, `t` from 0 to 1.
+function lidsShut(t) {
+  if (t <= 0 || t >= 1) return 0;
+  return t < 0.23 ? easeStep(t / 0.23) : t < 0.38 ? 1 : 1 - easeStep((t - 0.38) / 0.62);
+}
+const chatterWords = ['food', 'chicken', 'salmon', 'fish'];
+const morseLetters = ['.-', '-...', '-.-.', '-..', '.', '..-.', '--.', '....', '..', '.---', '-.-', '.-..', '--',
+  '-.', '---', '.--.', '--.-', '.-.', '...', '-', '..-', '...-', '.--', '-..-', '-.--', '--..'];
+const A = {idleDuration: 6, inputPairWindow: 0.7, mouseWakeDistance: 20, huntSpeed: 1450, huntMotionTime: 0.115,
+  sustainHuntSpeed: 700, sustainHuntMotionTime: 0.085, huntHold: 1.25, huntMotionGap: 0.24, levelTwoDelay: 2,
+  levelThreeDelay: 3.5, levelTwoHold: 2, levelTwoResumeGrace: 0.12, huntRelease: 0.55, braceReleaseSpeed: 0.7,
+  chatterLetterPause: 0.13, chatterWordPause: 0.62, tailFadeStarts: 5, tailStops: 12.5, earTwitchDuration: 0.15,
+  earTwitchSpacing: 0.22, maxPetSpeed: 460, petStep: 2.5, minPetTravel: 8, petOnset: 3, petMotionGap: 0.4,
+  petSlipGrace: 0.35, petSquintClose: 0.28, petSquintOpen: 1, pawTuckDuration: 0.7, pawUntuckDuration: 0.25,
+  curlDuration: 2.2, blinkDuration: 0.16, waveCycleDuration: 1.1, waveFadeDuration: 1.4, yawnDelay: 1, yawnDuration: 2.2,
+  firstLightSleep: 30, inputJitter: 0.004,
+  returnStillSeconds: 1.5, guestBraceTime: 0.19};
+const letterCode = word => morseLetters[word.charCodeAt(0) - 97];
+
+class Animation {
+  constructor(random = Math.random) {
+    this.random = random;
+    this.lastObservation = null; this.stationaryInputAt = null; this.lastActivity = null; this.lastFrame = null;
+    this.previousInputTime = null; this.previousCursor = pt(0, 0); this.mouseTravel = 0;
+    this.fastMotionTime = 0; this.fastTravel = 0; this.fastDisplacement = pt(0, 0);
+    this.huntStage = 'ordinary'; this.lastHuntMotion = longAgo; this.lastLevelTwoFastSample = longAgo;
+    this.stageMotionTime = 0;
+    this.petStarted = null; this.lastPetMotion = longAgo; this.lastPetEligible = longAgo; this.nextPetSymbol = longAgo;
+    this.petAnchor = pt(0, 0); this.petTravel = 0; this.petting = false; this.squint = 0; this.petPhase = 0; this.nextPetIsNote = false;
+    this.petIsNote = false; this.petSymbolsStarted = longAgo; this.petSymbolCount = 0;
+    this.sleepStarted = 0; this.gaze = pt(0, 0); this.alert = 0; this.hunt = 0; this.brace = 0; this.chatter = 0;
+    this.chatterAge = 0; this.chatterWord = 0; this.chatterLetter = 0; this.foodRepeats = 0; this.tailTipPhase = 0;
+    this.tailMotion = 1; this.animationTime = 0; this.nextCurl = 0; this.nextBlink = 0; this.nextTailPose = 0;
+    this.tailPoseStarted = -100; this.waveCycles = 1; this.nextDream = 0; this.dreamStarted = 0; this.dreamCount = 0;
+    this.nextEarTwitch = 0; this.earTwitchStarted = 0; this.earTwitchSide = 0; this.earTwitchCount = 0;
+    this.pawTuckAt = 0; this.tuckLeft = false; this.tuckRight = false; this.pawTuckLeft = 0; this.pawTuckRight = 0;
+    // A guest only requests what the cat shows; it never touches the real-input state above.
+    this.guestTarget = null; this.guestLevel = 1; this.guestDoze = false; this.guestPeek = null; this.peek = 0;
+    this.followingPlayer = false; this.guestKeptAwake = false; this.presentedAwake = false;
+    this.lastCursorMotion = longAgo;
+    this.attentionOnGuest = false; this.bracedAtGuest = false; this.catLooking = false;
+    this.groove = {nod: 0, tilt: 0}; this.grooveWeight = 0;
+    this.headGaze = pt(0, 0);
+    // The app's cat falls into a deep sleep that only a shake ends. A page's cat wakes for anything, so here half a
+    // minute asleep counts as a deep one, unless music plays, which keeps the app's cat in a doze.
+    this.sleptDeeply = false; this.deepensAt = 0; this.musicPlaying = false;
+    // Set by the page under reduced motion, and while the cat is being dressed.
+    this.holdsStill = false;
+    // `yawning` is 1 while the cat yawns; it falls to 0 when something better comes up, and the mouth closes with it.
+    this.wakeAge = null; this.wokeFrom = 0; this.yawning = 0;
+    this.nextCurl = this.uniform(10.5, 21);
+    this.nextBlink = this.uniform(3, 7);
+    this.nextTailPose = this.uniform(28, 52);
+  }
+
+  // Asleep by real idle, whatever a guest asks; only real waking ends it.
+  get asleep() { return this.lastActivity === null; }
+
+  uniform(lo, hi) { return lo + this.random() * (hi - lo); }
+  integer(lo, hi) { return lo + Math.floor(this.random() * (hi - lo + 1)); }
+  chance(p) { return this.random() < p; }
+
+  attendGuest(point, level) {
+    this.guestTarget = point;
+    this.guestLevel = Math.min(Math.max(level, 0), 2);
+    this.guestDoze = false;
+    this.guestPeek = null;
+  }
+
+  // Look asleep whatever ordinary input does; with a target, crack the eyes open without stirring.
+  dozeForGuest(target) {
+    this.guestTarget = null;
+    this.guestDoze = true;
+    this.guestPeek = target;
+  }
+
+  releaseGuest() {
+    this.guestTarget = null;
+    this.guestDoze = false;
+    this.guestPeek = null;
+  }
+
+  beginSleep(now) {
+    this.sleepStarted = now;
+    this.sleptDeeply = false;
+    this.deepensAt = now + A.firstLightSleep;
+    this.nextDream = A.tailStops + this.uniform(5, 8);
+    this.dreamCount = 0;
+    this.nextEarTwitch = this.nextDream + this.uniform(10, 15);
+    this.earTwitchCount = 0;
+    const roll = this.integer(0, 9);
+    this.pawTuckAt = this.uniform(1.5, 4);
+    // 40% of naps keep both paws out, 20% tuck the left, 20% the right and 20% both, all before the tail slows.
+    this.tuckLeft = roll === 4 || roll === 5 || roll >= 8;
+    this.tuckRight = roll === 6 || roll === 7 || roll >= 8;
+  }
+
+  observeHunt(now, elapsed, delta, distance) {
+    const gap = now - this.lastHuntMotion;
+    if (gap > A.huntMotionGap) {
+      this.stageMotionTime = 0;
+      if (this.huntStage === 'levelThree') this.huntStage = 'levelTwo';
+    }
+    if (this.huntStage === 'levelTwo' && gap >= A.levelTwoHold && now - this.lastLevelTwoFastSample > A.levelTwoResumeGrace) {
+      this.huntStage = 'ordinary';
+      this.fastMotionTime = 0;
+      this.fastTravel = 0;
+      this.fastDisplacement = pt(0, 0);
+    }
+    if (this.huntStage === 'levelOne' && gap >= A.huntHold) this.huntStage = 'ordinary';
+
+    const recent = Math.exp(-elapsed / 0.22);
+    this.fastMotionTime *= recent;
+    this.fastTravel *= recent;
+    this.fastDisplacement = pt(this.fastDisplacement.x * recent, this.fastDisplacement.y * recent);
+
+    // Once the cat is hunting, ordinary changes of pace within a shake can sustain it.
+    const hunting = this.huntStage !== 'ordinary';
+    const speed = hunting ? A.sustainHuntSpeed : A.huntSpeed;
+    if (elapsed <= 0 || elapsed > 0.08 || distance < speed * elapsed) return;
+
+    // Give a shake that started just before the hold expired time to reverse direction.
+    if (this.huntStage === 'levelTwo' && gap < A.levelTwoHold) this.lastLevelTwoFastSample = now;
+
+    // A quick sweep in one direction has nearly the same travel and displacement.
+    const weight = Math.min(1, 4200 * elapsed / distance);
+    this.fastTravel += distance * weight;
+    this.fastDisplacement = pt(this.fastDisplacement.x + delta.x * weight, this.fastDisplacement.y + delta.y * weight);
+    this.fastMotionTime += Math.min(elapsed, 0.036);
+    const motionTime = hunting ? A.sustainHuntMotionTime : A.huntMotionTime;
+    const displacementRatio = hunting ? 0.86 : 0.72;
+    if (this.fastMotionTime >= motionTime
+      && Math.hypot(this.fastDisplacement.x, this.fastDisplacement.y) < displacementRatio * this.fastTravel) {
+      if (this.huntStage === 'ordinary') {
+        this.huntStage = 'levelOne';
+      } else if (this.huntStage !== 'levelThree') {
+        // Tolerate brief reversals, but only count samples that meet the hunt conditions.
+        this.stageMotionTime += elapsed;
+        const levelOne = this.huntStage === 'levelOne';
+        if (this.stageMotionTime >= (levelOne ? A.levelTwoDelay : A.levelThreeDelay)) {
+          this.huntStage = levelOne ? 'levelTwo' : 'levelThree';
+          this.stageMotionTime = 0;
+        }
+      }
+      this.lastHuntMotion = now;
+    }
+  }
+
+  observePetting(now, cursor, scale, elapsed, distance, overCat) {
+    const eligible = overCat && elapsed > 0 && elapsed <= 0.15 && distance <= A.maxPetSpeed * elapsed;
+    if (eligible) this.lastPetEligible = now;
+    // A stroke in progress forgives a brief slip off the head or a short pause.
+    const slipped = !eligible && (this.petStarted === null || now - this.lastPetEligible > A.petSlipGrace);
+    const motionGap = this.petStarted !== null ? A.petMotionGap + A.petSlipGrace : A.petMotionGap;
+    if (slipped || (this.petStarted !== null && now - this.lastPetMotion > motionGap)) {
+      this.petStarted = null;
+      this.petting = false;
+    }
+    if (!eligible || distance === 0) return;
+
+    if (this.petStarted === null) {
+      this.petStarted = now;
+      this.lastPetMotion = now;
+      this.petAnchor = cursor;
+      this.petTravel = 0;
+      return;
+    }
+    // Measure from the last accepted position so single-pixel tremors cannot sustain a stroke.
+    const step = Math.hypot((cursor.x - this.petAnchor.x) / scale, (cursor.y - this.petAnchor.y) / scale);
+    if (step < A.petStep) return;
+    this.lastPetMotion = now;
+    this.petAnchor = cursor;
+    if (!this.petting) {
+      this.petTravel += step;
+      if (this.petTravel < A.minPetTravel || now - this.petStarted < A.petOnset) return;
+      this.petting = true;
+      this.nextPetIsNote = false;
+      this.nextPetSymbol = now + this.integer(1200, 1800) / 1000;
+      return;
+    }
+    if (now < this.nextPetSymbol) return;
+    this.petSymbolsStarted = now;
+    this.petIsNote = this.nextPetIsNote;
+    this.petSymbolCount = this.petIsNote ? 1 : this.integer(1, 2);
+    this.nextPetIsNote = this.chance(0.2);
+    const interval = this.integer(4000, 8000) / 1000;
+    this.nextPetSymbol = now + interval + (this.chance(0.25) ? 4 : 0);
+  }
+
+  // cursor is in screen points with y down; inputTime is when the page last saw any input.
+  observe(now, cursor, inputTime, scale, overCat) {
+    if (this.lastObservation !== null) {
+      const elapsed = now - this.lastObservation;
+      const delta = pt((cursor.x - this.previousCursor.x) / scale, (cursor.y - this.previousCursor.y) / scale);
+      const distance = Math.hypot(delta.x, delta.y);
+      this.mouseTravel = this.mouseTravel * Math.exp(-elapsed / 0.38) + distance;
+      if (distance > 0) this.lastCursorMotion = now;
+      this.observePetting(now, cursor, scale, elapsed, distance, overCat);
+      if (this.petting) {
+        this.huntStage = 'ordinary';
+        this.fastMotionTime = 0;
+        this.fastTravel = 0;
+        this.fastDisplacement = pt(0, 0);
+        this.stageMotionTime = 0;
+      } else {
+        this.observeHunt(now, elapsed, delta, distance);
+      }
+
+      let newInput = false;
+      if (inputTime !== null && this.previousInputTime !== null) newInput = inputTime > this.previousInputTime + A.inputJitter;
+      const stationaryInput = newInput && distance === 0;
+      const inputBurst = stationaryInput && this.stationaryInputAt !== null && now - this.stationaryInputAt <= A.inputPairWindow;
+      if (stationaryInput) this.stationaryInputAt = now;
+
+      if (this.lastActivity !== null && now - this.lastActivity >= A.idleDuration) {
+        // A cat a guest has put to sleep is already napping; real idle time mustn't restart its nap.
+        if (!this.guestDoze) this.beginSleep(this.lastActivity + A.idleDuration);
+        this.lastActivity = null;
+      }
+      if (this.lastActivity === null) {
+        if (this.musicPlaying) this.deepensAt = Math.max(this.deepensAt, now + A.firstLightSleep);
+        else if (now >= this.deepensAt) this.sleptDeeply = true;
+      }
+      const mouseBurst = distance > 0 && this.mouseTravel >= A.mouseWakeDistance;
+      if (this.petting || mouseBurst || inputBurst || (this.lastActivity !== null && (newInput || distance > 0))) {
+        this.lastActivity = now;
+      }
+    } else {
+      this.beginSleep(now);
+    }
+    this.previousCursor = cursor;
+    if (inputTime !== null) this.previousInputTime = Math.max(this.previousInputTime ?? inputTime, inputTime);
+    this.lastObservation = now;
+  }
+
+  advanceChatter(dt) {
+    const word = chatterWords[this.chatterWord];
+    const code = letterCode(word[this.chatterLetter]);
+    const lastLetter = this.chatterLetter + 1 === word.length;
+    const visibleTime = chatterMarkLifetime + chatterMarkStagger * (code.length - 1);
+    const letterTime = visibleTime + (lastLetter ? A.chatterWordPause : A.chatterLetterPause);
+    this.chatterAge += dt;
+    if (this.chatterAge < visibleTime) return code;
+    if (this.chatterAge < letterTime) return '';
+
+    this.chatterAge -= letterTime;
+    if (lastLetter) {
+      this.chatterLetter = 0;
+      this.foodRepeats += this.chatterWord === 0 ? 1 : 0;
+      if (this.chatterWord === 0 && this.foodRepeats === 3) {
+        this.chatterWord = this.integer(1, 3);
+        this.foodRepeats = 0;
+      } else {
+        this.chatterWord = 0;
+      }
+    } else {
+      this.chatterLetter += 1;
+    }
+    return letterCode(chatterWords[this.chatterWord][this.chatterLetter]);
+  }
+
+  sample(now, cursor, tailDirection, newPerch, huntTail = 'sharp') {
+    const elapsed = this.lastFrame === null ? 0 : now - this.lastFrame;
+    const dt = Math.min(elapsed, 0.08);
+    this.lastFrame = now;
+
+    const wasAwake = this.presentedAwake;
+    const realAwake = this.lastActivity !== null;
+    const playerHasCat = this.petting || this.huntStage !== 'ordinary';
+    // Only the hunt shake leaves the cat following the cursor; once petting ends, the request applies at once.
+    // The cat eases out of its hunt before the request takes it, so a brace never drops straight into a doze.
+    if (this.guestTarget === null && !this.guestDoze) {
+      this.followingPlayer = false;
+    } else if (this.huntStage !== 'ordinary') {
+      this.followingPlayer = true;
+    } else if (this.followingPlayer && now - this.lastCursorMotion >= A.returnStillSeconds && this.hunt === 0) {
+      this.followingPlayer = false;
+    }
+    const yielded = playerHasCat || this.followingPlayer;
+    const guest = yielded ? null : this.guestTarget;
+    const dozing = this.guestDoze && !yielded;
+    const awake = !dozing && (realAwake || this.guestTarget !== null || this.guestDoze);
+    // Whenever a guest puts the cat to sleep, or stops keeping it up, the nap starts afresh.
+    if (this.presentedAwake && !awake && (dozing || this.guestKeptAwake)) this.beginSleep(now);
+    // A guest's doze keeps every paw out, so the cat looks the same each time it nods off again.
+    if (dozing) {
+      this.tuckLeft = false;
+      this.tuckRight = false;
+    }
+    this.guestKeptAwake = awake && !realAwake;
+    this.presentedAwake = awake;
+    const hunting = guest !== null ? this.guestLevel >= 1 : awake && this.huntStage !== 'ordinary';
+    const chattering = guest === null && awake && this.huntStage === 'levelThree';
+    const bracing = guest !== null ? this.guestLevel === 2 : chattering || (awake && this.huntStage === 'levelTwo');
+    const target = guest ?? cursor;
+
+    if (newPerch) {
+      this.gaze = target;
+      this.headGaze = target;
+      this.wakeAge = null;
+      this.squint = 0;
+      this.petSymbolCount = 0;
+      if (!awake) this.alert = 0;
+      if (!hunting) this.hunt = 0;
+      if (!bracing) this.brace = 0;
+      if (!chattering) this.chatter = 0;
+    }
+    // The eyes jump to what moved and the head comes round after them.
+    const follow = 1 - Math.exp(-26 * dt), turn = 1 - Math.exp(-11 * dt);
+    this.gaze = pt(this.gaze.x + (target.x - this.gaze.x) * follow, this.gaze.y + (target.y - this.gaze.y) * follow);
+    this.headGaze = pt(this.headGaze.x + (this.gaze.x - this.headGaze.x) * turn,
+      this.headGaze.y + (this.gaze.y - this.headGaze.y) * turn);
+    // Lands on it, or a cat at rest would be drawn again every frame.
+    if (Math.hypot(this.gaze.x - this.headGaze.x, this.gaze.y - this.headGaze.y) < 0.05) this.headGaze = this.gaze;
+
+    if (awake && !wasAwake && !newPerch && !this.holdsStill && this.alert < 0.5) {
+      this.wakeAge = 0;
+      this.wokeFrom = this.alert;
+      this.yawning = this.sleptDeeply && guest === null && !hunting && !this.petting && !this.musicPlaying ? 1 : 0;
+    }
+    if (!awake) this.wakeAge = null;
+    if (this.wakeAge !== null) {
+      this.wakeAge += dt;
+      this.alert = this.wokeFrom + (1 - this.wokeFrom) * easeStep(this.wakeAge / (hunting ? 0.2 : 0.36));
+      if (this.wakeAge - dt > A.yawnDelay + A.yawnDuration) this.wakeAge = null;
+    } else {
+      this.alert = approach(this.alert, awake ? 1 : 0, dt / (awake ? 0.24 : 0.48));
+    }
+    const previousHunt = this.hunt;
+    const release = this.brace > 0 ? A.huntRelease / A.braceReleaseSpeed : A.huntRelease;
+    this.hunt = awake ? approach(this.hunt, hunting ? 1 : 0, dt / (hunting ? 0.18 : release)) : 0;
+    const smoothHunt = this.hunt * this.hunt * (3 - 2 * this.hunt);
+    if (bracing) {
+      this.brace = approach(this.brace, 1, dt / (guest !== null ? A.guestBraceTime : 1.25));
+    } else if (!hunting && previousHunt > 0) {
+      // A partly raised body relaxes over the same interval as the pupils.
+      this.brace *= this.hunt / previousHunt;
+    } else {
+      this.brace = approach(this.brace, 0, dt / release);
+    }
+    const smoothBrace = this.brace * this.brace * (3 - 2 * this.brace);
+    const peeking = dozing && this.guestPeek !== null;
+    this.peek = approach(this.peek, peeking ? 1 : 0, dt / (peeking ? 0.25 : 0.7));
+    const smoothPeek = this.peek * this.peek * (3 - 2 * this.peek);
+    this.catLooking = this.alert > 0.05 || this.peek > 0.05;
+    this.attentionOnGuest = guest !== null;
+    this.bracedAtGuest = guest !== null && this.guestLevel === 2 && this.brace >= 1;
+    const gentle = huntTail === 'gentle';
+    this.tailTipPhase = smoothBrace > 0 ? (this.tailTipPhase + dt * (5 + (gentle ? 15 : 34) * smoothBrace)) % (2 * Math.PI) : 0;
+    const tailTwitch = (gentle ? 0.36 : 0.62) * smoothBrace * (0.45 + 0.55 * smoothBrace) * Math.sin(this.tailTipPhase);
+
+    this.chatter = approach(this.chatter, chattering ? 1 : 0, dt / (chattering ? 0.16 : 0.23));
+    let chatterCode = '';
+    if (chattering) {
+      chatterCode = this.advanceChatter(dt);
+    } else {
+      this.chatterAge = 0;
+      this.chatterWord = 0;
+      this.chatterLetter = 0;
+      this.foodRepeats = 0;
+    }
+
+    let dreamAge = 0, visibleDreams = 0, earTwitch = 0, tuckPaws = false;
+    if (awake) {
+      this.tailMotion = approach(this.tailMotion, 1, dt / 0.35);
+    } else {
+      // A peeking cat holds perfectly still: its nap, tail settling included, waits until the eyes shut.
+      if (this.peek > 0) this.sleepStarted += dt;
+      const sleepAge = now - this.sleepStarted;
+      const settle = clamp01((sleepAge - A.tailFadeStarts) / (A.tailStops - A.tailFadeStarts));
+      this.tailMotion = 1 - settle * settle * (3 - 2 * settle);
+      tuckPaws = sleepAge >= this.pawTuckAt;
+      if (sleepAge >= this.nextDream) {
+        this.dreamStarted = this.nextDream;
+        this.dreamCount = this.integer(1, 3);
+        this.nextDream = sleepAge + this.uniform(7, 11);
+      }
+      dreamAge = sleepAge - this.dreamStarted;
+      if (this.dreamCount > 0 && dreamAge < dreamLifetime + (this.dreamCount - 1) * dreamStagger) {
+        visibleDreams = this.dreamCount;
+      }
+      if (sleepAge >= this.nextEarTwitch) {
+        this.earTwitchStarted = this.nextEarTwitch;
+        this.nextEarTwitch = sleepAge + this.uniform(10, 15);
+        this.earTwitchCount = this.integer(1, 2);
+        this.earTwitchSide = this.chance(0.5) ? 1 : -1;
+      }
+      const twitchAge = sleepAge - this.earTwitchStarted;
+      if (this.earTwitchCount > 0 && twitchAge < this.earTwitchCount * A.earTwitchSpacing) {
+        const phase = (twitchAge % A.earTwitchSpacing) / A.earTwitchDuration;
+        if (phase < 1) earTwitch = this.earTwitchSide * Math.sin(Math.PI * phase);
+      }
+      if (this.peek > 0) {
+        earTwitch = 0;
+        visibleDreams = 0;
+      }
+    }
+
+    const tuckStep = dt / (tuckPaws ? A.pawTuckDuration : A.pawUntuckDuration);
+    this.pawTuckLeft = approach(this.pawTuckLeft, tuckPaws && this.tuckLeft ? 1 : 0, tuckStep);
+    this.pawTuckRight = approach(this.pawTuckRight, tuckPaws && this.tuckRight ? 1 : 0, tuckStep);
+    const smooth = v => v * v * (3 - 2 * v);
+
+    if (this.tailMotion > 0 && (awake || this.peek === 0)) this.animationTime += dt;
+    const t = this.animationTime;
+    if (t > this.nextCurl + A.curlDuration) this.nextCurl = t + this.uniform(10.5, 21);
+    if (t > this.nextBlink + A.blinkDuration) this.nextBlink = t + this.uniform(3, 7);
+
+    const curlPhase = clamp01((t - this.nextCurl) / A.curlDuration);
+    const blinkPhase = clamp01((t - this.nextBlink) / A.blinkDuration);
+    const curl = Math.sin(Math.PI * curlPhase);
+    // Now and then the tail ripples once or twice, instead of its usual swing and curl.
+    if (awake && t >= this.nextTailPose) {
+      this.waveCycles = this.integer(1, 2);
+      this.tailPoseStarted = t;
+      this.nextTailPose = t + this.waveCycles * A.waveCycleDuration + A.waveFadeDuration + this.uniform(28, 52);
+    }
+    const poseDuration = this.waveCycles * A.waveCycleDuration + A.waveFadeDuration;
+    const posePhase = (t - this.tailPoseStarted) / poseDuration;
+    let poseAmount = 0;
+    if (posePhase > 0 && posePhase < 1) {
+      const edge = Math.min(1, Math.min(posePhase / 0.18, (1 - posePhase) / 0.4));
+      poseAmount = edge * edge * (3 - 2 * edge) * this.tailMotion * (1 - curl * curl);
+    }
+    const swing = 0.53 * Math.sin(1.84 * t) + 0.23 * Math.sin(2.73 * t + 0.6);
+    this.squint = approach(this.squint, this.petting ? 1 : 0, dt / (this.petting ? A.petSquintClose : A.petSquintOpen));
+    const smoothSquint = this.squint * this.squint * (3 - 2 * this.squint);
+    let shut = Math.sin(Math.PI * blinkPhase);
+    // Two blinks to clear the sleep away.
+    if (this.wakeAge !== null) shut = Math.max(shut, lidsShut((this.wakeAge - 0.44) / 0.24), lidsShut((this.wakeAge - 0.74) / 0.3));
+    const blink = shut * (1 - smoothHunt) * (1 - smoothSquint);
+    const eyelid = this.alert * (1 - blink) * (1 - 0.93 * smoothSquint);
+    let petSymbolAge = 0;
+    if (this.petSymbolCount > 0) {
+      petSymbolAge = now - this.petSymbolsStarted;
+      if (petSymbolAge >= petSymbolLifetime + (this.petSymbolCount - 1) * petSymbolStagger) this.petSymbolCount = 0;
+    }
+
+    const pose = newPose(this.gaze);
+    pose.headCursor = this.headGaze;
+    // While the tail ripples, the ordinary swing eases down to half its reach.
+    pose.swing = swing * (1 - 0.5 * poseAmount) * this.tailMotion;
+    pose.curl = curl * curl * this.tailMotion * this.alert;
+    // A peek opens the eyes partway while the head and body stay asleep.
+    pose.eyeOpen = Math.max(eyelid, 0.6 * smoothPeek);
+    pose.tailDirection = tailDirection;
+    pose.alert = this.alert;
+    pose.tailMotion = this.tailMotion;
+    pose.dreamAge = dreamAge;
+    pose.dreamCount = visibleDreams;
+    pose.hunt = smoothHunt;
+    pose.brace = smoothBrace;
+    pose.tailTwitch = tailTwitch;
+    pose.chatter = this.chatter;
+    pose.chatterAge = chatterCode === '' ? -1 : this.chatterAge;
+    pose.earTwitch = earTwitch;
+    pose.chatterCode = chatterCode;
+    pose.squint = smoothSquint;
+    // Keep the chin a beat behind the shoulders, including during release.
+    this.petPhase = smoothSquint > 0 ? (this.petPhase + dt * 4.2) % (4 * Math.PI) : 0;
+    const comfort = smoothSquint * (1 - smoothHunt) * (1 - smoothBrace);
+    pose.purr = comfort * (0.55 + 0.38 * Math.sin(this.petPhase) + 0.07 * Math.sin(4 * this.petPhase));
+    pose.nuzzle = comfort * (0.68 + 0.32 * Math.sin(0.5 * this.petPhase - 0.45));
+    pose.petSymbolAge = petSymbolAge;
+    pose.petSymbolCount = this.petSymbolCount;
+    pose.pawTuckLeft = smooth(this.pawTuckLeft);
+    pose.pawTuckRight = smooth(this.pawTuckRight);
+    pose.tailWave = poseAmount;
+    pose.tailWavePhase = 2 * Math.PI * this.waveCycles * clamp01(posePhase);
+    pose.petIsNote = this.petIsNote;
+    const free = !playerHasCat && guest === null && !dozing && this.peek === 0;
+    this.grooveWeight = approach(this.grooveWeight, free ? 1 : 0, dt / 0.25);
+    const yielding = this.grooveWeight * (1 - smoothHunt) * (1 - smoothBrace) * (1 - smoothSquint);
+    pose.grooveNod = this.groove.nod * yielding;
+    pose.grooveTilt = this.groove.tilt * yielding;
+    if (this.wakeAge !== null) this.wake(pose, dt, this.petting || hunting || guest !== null);
+    return pose;
+  }
+
+  // Up a little too far, then down to where the head belongs; and after a deep sleep, a yawn.
+  wake(pose, dt, busy) {
+    const age = this.wakeAge, t = age - A.yawnDelay;
+    pose.headNudge.y -= 2.4 * Math.sin(Math.PI * clamp01((age - 0.1) / 0.5)) * (1 - pose.brace);
+    if (busy) this.yawning = t <= 0 ? 0 : approach(this.yawning, 0, dt / 0.16);
+    if (this.yawning === 0 || t <= 0) return;
+    const open = this.yawning * keyed(t, [[0, 0], [0.4, 0.14], [0.95, 1], [1.4, 1], [1.95, 0]]);
+    const lids = 1 - this.yawning * (1 - keyed(t, [[0, 1], [0.6, 0], [1.6, 0], [2.15, 1]]));
+    pose.yawn = open;
+    pose.eyeOpen = Math.min(pose.eyeOpen, lids);
+    pose.squint = Math.max(pose.squint, 0.75 * (1 - lids));
+    pose.headNudge.y -= 2.2 * open;
+    pose.headNudge.angle += 5 * open;
+    pose.headCursor = pt(pose.headCursor.x, pose.headCursor.y - 90 * open);
+  }
+}
+
+// The head's motion, from -1 to 1: a dip on each beat with a lean that swaps sides, or a slow sway of its own
+// (Groove.swift). mode is 'off', 'sway' or 'nod'.
+class Groove {
+  constructor() {
+    this.amount = 0; this.nodBlend = 0; this.pending = []; this.lastBeat = null; this.period = 0.5; this.count = 0;
+    this.lastNow = null;
+  }
+
+  add(beats) {
+    this.pending.push(...beats);
+    this.pending.sort((a, b) => a - b);
+  }
+
+  update(now, mode) {
+    const dt = Math.min(Math.max(now - (this.lastNow ?? now), 0), 0.1);
+    this.lastNow = now;
+    while (this.pending.length && this.pending[0] <= now) {
+      const beat = this.pending.shift();
+      if (this.lastBeat !== null) this.period = Math.min(Math.max(beat - this.lastBeat, 0.25), 1.5);
+      this.lastBeat = beat;
+      this.count += 1;
+    }
+    this.amount = approach(this.amount, mode === 'off' ? 0 : 1, dt / (mode === 'off' ? 0.6 : 0.8));
+    this.nodBlend = approach(this.nodBlend, mode === 'nod' ? 1 : 0, dt / 0.5);
+    if (!(this.amount > 0)) return {nod: 0, tilt: 0};
+    const sway = Math.sin(2 * Math.PI * now / Groove.swayPeriod);
+    let dip = 0, lean = 0;
+    if (this.lastBeat !== null) {
+      const age = now - this.lastBeat;
+      const fall = 0.45 * this.period - Groove.attack;
+      const raw = age < Groove.attack ? age / Groove.attack : Math.max(0, 1 - (age - Groove.attack) / fall);
+      const u = clamp01(raw);
+      dip = u * u * (3 - 2 * u);
+      lean = (this.count % 2 === 0 ? 1 : -1) * Math.cos(Math.PI * Math.min(age / this.period, 1));
+    }
+    return {nod: this.amount * this.nodBlend * dip,
+      tilt: this.amount * ((1 - this.nodBlend) * sway + this.nodBlend * 0.6 * lean)};
+  }
+}
+Groove.swayPeriod = 2.6;
+Groove.attack = 0.05;
+
+// Skins: the .meltycat parser of SkinSpec.swift, format in skins/AI-GUIDE.md.
+
+const coordinateLimit = 500;
+const allowedSpaces = {head: ['head', 'skull', 'ear'], ear: ['ear'], body: ['body'], ruff: ['body'], tail: ['tail'],
+  farPaw: ['body', 'foot'], nearPaw: ['body', 'foot'], paws: ['body', 'foot']};
+
+function fields(object, prefix) {
+  const get = (key, check, what) => {
+    if (!(key in object)) return null;
+    const value = object[key];
+    if (!check(value)) throw new Error(`${prefix}${key}: must be ${what}`);
+    return value;
+  };
+  return {
+    prefix,
+    string: key => get(key, v => typeof v === 'string', 'a string'),
+    number: key => get(key, v => typeof v === 'number' && isFinite(v), 'a number'),
+    bool: key => get(key, v => typeof v === 'boolean', 'true or false'),
+    array: key => get(key, Array.isArray, 'an array'),
+    // "#RRGGBB" or "#RRGGBBAA".
+    color(key) {
+      const text = this.string(key);
+      if (text === null) return null;
+      const hex = text.startsWith('#') ? text.slice(1) : '';
+      if (!/^[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(hex)) {
+        throw new Error(`${prefix}${key}: expected a colour like "#RRGGBB" or "#RRGGBBAA", got "${text}"`);
+      }
+      const n = i => parseInt(hex.slice(i, i + 2), 16);
+      return argb(hex.length === 8 ? n(6) : 255, n(0), n(2), n(4));
+    },
+    choice(value, allowed, key) {
+      if (!allowed.includes(value)) throw new Error(`${prefix}${key}: unknown value "${value}"`);
+      return value;
+    },
+  };
+}
+
+// SVG path data with M, L, H, V, C, Q and Z, absolute or relative. Coordinates are clamped to ±500.
+function parsePath(text, at) {
+  if (text.length > 8000) throw new Error(`${at}: longer than 8000 characters`);
+  const tokens = [];
+  let number = '', previous = ' ';
+  const flush = () => { if (number) { tokens.push(number); number = ''; } };
+  for (const ch of text) {
+    if (/\p{L}/u.test(ch) && ch !== 'e' && ch !== 'E') {
+      flush();
+      tokens.push(ch);
+    } else if (ch === ',' || /\s/.test(ch)) {
+      flush();
+    } else if (ch === '-' || ch === '+') {
+      if (previous !== 'e' && previous !== 'E') flush();
+      number += ch;
+    } else if (ch === '.' && number.includes('.') && !/[eE]/.test(number)) {
+      flush();
+      number += ch;
+    } else {
+      number += ch;
+    }
+    previous = ch;
+  }
+  flush();
+
+  const commands = [];
+  let index = 0, current = pt(0, 0), start = pt(0, 0), command = null;
+  const value = () => {
+    const token = tokens[index];
+    const parsed = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(token ?? '') ? Number(token) : NaN;
+    if (!isFinite(parsed)) {
+      throw new Error(`${at}: expected a number${index < tokens.length ? ` but found "${token}"` : ' at the end'}`);
+    }
+    index += 1;
+    return Math.min(Math.max(parsed, -coordinateLimit), coordinateLimit);
+  };
+  const point = relative => {
+    const x = value(), y = value();
+    return relative ? pt(current.x + x, current.y + y) : pt(x, y);
+  };
+  while (index < tokens.length) {
+    const token = tokens[index];
+    if (token.length === 1 && /\p{L}/u.test(token)) {
+      command = token;
+      index += 1;
+    } else if (command === null) {
+      throw new Error(`${at}: must start with M`);
+    }
+    if (command === null) break;
+    const relative = command === command.toLowerCase() && command !== command.toUpperCase();
+    switch (command.toUpperCase()) {
+      case 'M':
+        current = point(relative);
+        start = current;
+        commands.push({k: 'M', pts: [current]});
+        command = relative ? 'l' : 'L';
+        break;
+      case 'L':
+        current = point(relative);
+        commands.push({k: 'L', pts: [current]});
+        break;
+      case 'H':
+        current = pt((relative ? current.x : 0) + value(), current.y);
+        commands.push({k: 'L', pts: [current]});
+        break;
+      case 'V':
+        current = pt(current.x, (relative ? current.y : 0) + value());
+        commands.push({k: 'L', pts: [current]});
+        break;
+      case 'C': {
+        const c1 = point(relative), c2 = point(relative), end = point(relative);
+        current = end;
+        commands.push({k: 'C', pts: [c1, c2, end]});
+        break;
+      }
+      case 'Q': {
+        const control = point(relative), end = point(relative);
+        current = end;
+        commands.push({k: 'Q', pts: [control, end]});
+        break;
+      }
+      case 'Z':
+        commands.push({k: 'Z', pts: []});
+        current = start;
+        command = null;
+        break;
+      default:
+        throw new Error(`${at}: unsupported command "${command}" (use M, L, H, V, C, Q, Z)`);
+    }
+    if (commands.length > 400) throw new Error(`${at}: more than 400 commands`);
+  }
+  if (!commands.length || commands[0].k !== 'M') throw new Error(`${at}: must start with M`);
+  return commands;
+}
+
+function parseMark(f, body) {
+  const at = f.prefix;
+  const partName = f.string('part');
+  if (partName === null) throw new Error(`${at}part: required`);
+  const part = f.choice(partName, Object.keys(allowedSpaces), 'part');
+  const spaceName = f.string('space');
+  if (spaceName === null) throw new Error(`${at}space: required`);
+  const space = f.choice(spaceName, ['head', 'skull', 'ear', 'body', 'foot', 'tail'], 'space');
+  if (!allowedSpaces[part].includes(space)) {
+    throw new Error(`${at}space: part "${partName}" takes space ${[...allowedSpaces[part]].sort().join(', ')}`);
+  }
+  if (body === 'shorthair' && (part === 'ear' || part === 'ruff' || part === 'tail')) {
+    throw new Error(`${at}part: "${partName}" exists only on longhair bodies`);
+  }
+  const shape = parseShape(f);
+  const mirror = f.bool('mirror') ?? false;
+  if (mirror && !(space === 'head' || space === 'skull' || space === 'ear')) {
+    throw new Error(`${at}mirror: only head, skull and ear spaces can be mirrored`);
+  }
+  const sideName = f.string('side');
+  const side = sideName === null ? 'right' : f.choice(sideName, ['left', 'right'], 'side');
+  const depth = f.number('depth');
+  return {part, space, ...shape, mirror, depth: depth === null ? 14 : Math.min(Math.max(depth, 0), 30), side};
+}
+
+// What every drawn shape carries: its colour, fade, outline and morphs.
+function parseShape(f) {
+  const at = f.prefix;
+  const color = f.color('color');
+  if (color === null) throw new Error(`${at}color: required`);
+  const pathText = f.string('path');
+  if (pathText === null) throw new Error(`${at}path: required`);
+  const path = parsePath(pathText, `${at}path`);
+  const morph = key => {
+    const text = f.string(key);
+    if (text === null) return null;
+    const target = parsePath(text, `${at}${key}`);
+    if (target.length !== path.length || target.some((c, i) => c.k !== path[i].k)) {
+      throw new Error(`${at}${key}: must use the same commands as path, only with different numbers`);
+    }
+    return target;
+  };
+  const width = f.number('strokeWidth');
+  return {color, path, asleep: morph('asleep'), braced: morph('braced'), fadeTo: f.color('fadeTo'), stroke: f.color('stroke'),
+    strokeWidth: width === null ? 1 : Math.min(Math.max(width, 0.1), 6)};
+}
+
+function parseSkin(text) {
+  if (new TextEncoder().encode(text).length > 512 * 1024) throw new Error('file is larger than 512 KB');
+  let root;
+  try { root = JSON.parse(text); } catch (e) { throw new Error('not valid JSON'); }
+  if (root === null || typeof root !== 'object' || Array.isArray(root)) throw new Error('the top level must be a JSON object');
+  const f = fields(root, '');
+  const format = f.string('format');
+  if (format !== null && format !== 'meltycat-skin') throw new Error('format: expected "meltycat-skin"');
+  const version = f.number('formatVersion');
+  if (version === null) throw new Error('formatVersion: required');
+  if (version > 1) throw new Error(`formatVersion ${Math.trunc(version)} needs a newer meltycat`);
+  if (version !== 1) throw new Error('formatVersion: expected 1');
+
+  const name = (f.string('name') ?? '').trim();
+  if (!name) throw new Error('name: required');
+  const bodyName = f.string('body');
+  if (bodyName === null) throw new Error('body: required (shorthair or longhair)');
+  const body = f.choice(bodyName, ['shorthair', 'longhair'], 'body');
+  const earsName = f.string('ears'), faceName = f.string('face');
+  const earShape = earsName === null ? 'plain' : f.choice(earsName, ['plain', 'tufted', 'folded'], 'ears');
+  const width = f.number('faceOutlineWidth'), shine = f.number('eyeShine');
+  const missing = (f.array('missingFrontPaws') ?? []).map((item, index) => {
+    if (item !== 'left' && item !== 'right') throw new Error(`missingFrontPaws[${index}]: expected "left" or "right"`);
+    return item;
+  });
+
+  if (!('palette' in root)) throw new Error('palette: required');
+  if (root.palette === null || typeof root.palette !== 'object' || Array.isArray(root.palette)) {
+    throw new Error('palette: must be an object');
+  }
+  const palette = fields(root.palette, 'palette.');
+  const coat = palette.color('coat');
+  if (coat === null) throw new Error('palette.coat: required');
+  const iris = palette.color('iris');
+  if (iris === null) throw new Error('palette.iris: required');
+  const outlineColor = palette.color('outline');
+  const darkCoat = (0.2126 * coat.r + 0.7152 * coat.g + 0.0722 * coat.b) / 255 < 0.5;
+  const spec = {
+    name: [...name].slice(0, 40).join(''),
+    author: [...(f.string('author') ?? '').trim()].slice(0, 40).join(''),
+    body,
+    // Folded ears are drawn for the shorthair only so far; a longhair asking for them keeps plain ones.
+    ears: body === 'longhair' && earShape === 'folded' ? 'plain' : earShape,
+    // Lenient so a value added later still loads here, as the default.
+    huntTail: root.huntTail === 'gentle' ? 'gentle' : 'sharp',
+    face: faceName === null ? 'fluffy' : f.choice(faceName, ['fluffy', 'round'], 'face'),
+    faceOutlineWidth: width === null ? 1 : Math.min(Math.max(width, 0.5), 2),
+    eyeShine: shine === null ? 0 : Math.min(Math.max(shine, 0), 1),
+    missingFrontPaws: new Set(missing),
+    coat, iris,
+    faceColor: palette.color('face') ?? coat,
+    ear: palette.color('ear') ?? coat,
+    tail: palette.color('tail') ?? coat,
+    ruff: palette.color('ruff') ?? coat,
+    outline: outlineColor,
+    ruffEdge: palette.color('ruffEdge') ?? outlineColor,
+    faceOutline: palette.color('faceOutline') ?? outlineColor,
+    pupil: palette.color('pupil') ?? argb(255, 25, 25, 29),
+    eyelid: palette.color('eyelid') ?? argb(255, Math.round(iris.r * 0.7), Math.round(iris.g * 0.7), Math.round(iris.b * 0.7)),
+    whisker: palette.color('whisker') ?? (darkCoat ? argb(240, 159, 162, 165) : argb(180, 161, 139, 132)),
+    crease: palette.color('crease') ?? (darkCoat ? argb(215, 131, 138, 140) : argb(195, 145, 122, 116)),
+    mouth: palette.color('mouth') ?? mouthRed,
+    isLonghair: body === 'longhair',
+  };
+
+  const markList = f.array('marks') ?? [];
+  if (markList.length > 200) throw new Error('marks: at most 200');
+  spec.marks = markList.map((item, index) => {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) throw new Error(`marks[${index}]: must be an object`);
+    const mf = fields(item, `marks[${index}].`), mark = parseMark(mf, bodyName);
+    return mark;
+  });
+
+  // Given, the skin draws the eyes itself: open layers replace the iris, pupil and shine; closed ones the shut lid's line.
+  const layerList = f.array('eyeLayers') ?? [];
+  if (layerList.length > 32) throw new Error('eyeLayers: at most 32');
+  spec.eyeLayers = layerList.map((item, index) => {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) throw new Error(`eyeLayers[${index}]: must be an object`);
+    const lf = fields(item, `eyeLayers[${index}].`);
+    // over: drawn on the cat's own eye (or its shut lid's line) instead of replacing it.
+    return {...parseShape(lf), mirror: false, followPupil: lf.bool('followPupil') ?? false, closed: lf.bool('closed') ?? false,
+      over: lf.bool('over') ?? false};
+  });
+
+  const accessoryList = f.array('accessories') ?? [];
+  if (accessoryList.length > 200) throw new Error('accessories: at most 200');
+  spec.accessories = accessoryList.map((item, index) => {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) throw new Error(`accessories[${index}]: must be an object`);
+    const at = `accessories[${index}].`;
+    const af = fields(item, at);
+    // Every body has a tail to tie something to, so tail accessories skip the longhair-only check of marks.
+    const onTail = af.string('part') === 'tail';
+    const mark = parseMark(af, onTail ? 'longhair' : bodyName);
+    if (!['head', 'body', 'tail'].includes(mark.part)) throw new Error(`${at}part: accessories go on head, body or tail`);
+    // Worn things sit on the head, so they turn with it instead of floating in front of its curve.
+    if (mark.part === 'head' && af.number('depth') === null) { mark.depth = 0; mark.onHead = true; }
+    if (item.dome !== undefined) {
+      if (mark.part !== 'head' || mark.space !== 'head') throw new Error(`${at}dome: only for head accessories in head space`);
+      const d = item.dome, bad = () => new Error(`${at}dome: expected {"center": [x, y], "radius": [rx, ry], "height": h} with radii of at least 1`);
+      const pair = v => Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && isFinite(n));
+      if (!d || typeof d !== 'object' || !pair(d.center) || !pair(d.radius) || typeof d.height !== 'number' || !isFinite(d.height) || d.radius[0] < 1 || d.radius[1] < 1) throw bad();
+      const c = v => Math.min(Math.max(v, -500), 500);
+      mark.dome = {cx: c(d.center[0]), cy: c(d.center[1]), rx: Math.min(d.radius[0], 500), ry: Math.min(d.radius[1], 500), h: Math.min(Math.max(d.height, 0), 30)};
+      if (typeof d.base === 'number' && isFinite(d.base)) mark.dome.base = Math.min(Math.max(d.base, 0), 30);
+    }
+    const layer = af.string('layer') ?? 'front';
+    if (layer !== 'front' && layer !== 'back') throw new Error(`${at}layer: expected front or back`);
+    const segment = af.number('at');
+    return {mark, front: layer === 'front', at: segment === null ? 20 : Math.min(Math.max(segment, 0), 24)};
+  });
+
+  const bandList = f.array('tailBands') ?? [];
+  if (bandList.length && body === 'longhair') {
+    throw new Error('tailBands: only for shorthair bodies; draw longhair tail markings as marks with part "tail"');
+  }
+  if (bandList.length > 24) throw new Error('tailBands: at most 24');
+  spec.tailBands = bandList.map((item, index) => {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) throw new Error(`tailBands[${index}]: must be an object`);
+    const band = fields(item, `tailBands[${index}].`);
+    const span = band.array('span');
+    if (!span || span.length !== 2 || typeof span[0] !== 'number' || typeof span[1] !== 'number') {
+      throw new Error(`tailBands[${index}].span: expected [from, to] with segments 0 to 24`);
+    }
+    const from = Math.min(Math.max(Math.trunc(span[0]), 0), 24), to = Math.min(Math.max(Math.trunc(span[1]), 0), 24);
+    if (from >= to) throw new Error(`tailBands[${index}].span: from must be less than to`);
+    const color = band.color('color');
+    if (color === null) throw new Error(`tailBands[${index}].color: required`);
+    return {from, to, color};
+  });
+  return spec;
+}
+
+return {GEO, newPose, draw, drawTrayIcon, hitsPettingArea, tailSpine, Animation, Groove, parseSkin, parsePath, timing: A};
+})();
+
+return MeltyCat;
+})();
+const MELTYCAT_SKIN_TUXEDO = "{\n \"format\": \"meltycat-skin\",\n \"formatVersion\": 1,\n \"name\": \"Uni\",\n \"author\": \"meltycat\",\n \"body\": \"shorthair\",\n \"palette\": {\n  \"coat\": \"#2E2F33\",\n  \"outline\": \"#313133A2\",\n  \"iris\": \"#F2CC56\",\n  \"pupil\": \"#2E2F33\",\n  \"eyelid\": \"#BB9B4B\",\n  \"whisker\": \"#AFAFACF0\",\n  \"crease\": \"#757A80D7\",\n  \"mouth\": \"#702A36\"\n },\n \"marks\": [\n  {\n   \"part\": \"head\",\n   \"space\": \"head\",\n   \"color\": \"#D0CDC0\",\n   \"path\": \"M 1.1 -21 C 2.5 -20 3.1 -16 3.7 -13 C 4.9 -8 4.4 -4 5.9 -0.4 C 6.3 1 6.1 3.3 7 6 C 4.4 3.9 4.1 0 3.8 -2.8 C 3.2 -8 1.9 -15 1.1 -21 Z\",\n   \"depth\": 14\n  },\n  {\n   \"part\": \"head\",\n   \"space\": \"head\",\n   \"color\": \"#F6F0E1\",\n   \"path\": \"M -17 18 C -14 15 -11 11 -6 13 C -4 13.7 -3.7 11.1 0 11 C 2.7 10.6 4.3 5.8 8.4 6.8 C 13 7.6 12.8 12 17 14 C 20 15.5 21 22 26 30 C 13 38 -21 34 -25 26 C -25 22 -19.5 20 -17 18 Z\",\n   \"asleep\": \"M -19 15 C -14 13 -11 11 -6 13 C -4 13.7 -3.7 11.1 0 11 C 2.7 10.6 4.3 5.8 8.4 6.8 C 13 7.6 12.8 12 17 14 C 20 15.5 21 22 26 30 C 13 38 -21 34 -25 26 C -25 22 -19.5 20 -19 15 Z\",\n   \"depth\": 14\n  },\n  {\n   \"part\": \"head\",\n   \"space\": \"head\",\n   \"color\": \"#2D2A2C\",\n   \"path\": \"M -3.6 8 C -2.8 6.8 3 6.8 3.9 8.2 C 4.5 9 2.1 10.4 0.5 12 C -0.4 12.7 -3.6 9.5 -3.6 8 Z\",\n   \"depth\": 14\n  },\n  {\n   \"part\": \"body\",\n   \"space\": \"body\",\n   \"color\": \"#DAD6C8\",\n   \"path\": \"M 53 65 C 70 62 86 64 99 68 C 109 71 120 70 128 74 C 139 80 146 92 147 103 C 148 111 145 117 141 122 C 137 125 131 117 128 106 C 126 96 124 90 115 88 C 103 86 89 86 75 86 C 63 86 50 80 53 65 Z\",\n   \"braced\": \"M 53 44 C 70 43 86 48 99 55 C 109 61 120 63 128 74 C 139 80 146 92 147 103 C 148 111 145 117 141 122 C 137 125 131 117 128 106 C 126 96 124 90 115 88 C 103 86 89 86 75 86 C 63 86 50 80 53 44 Z\"\n  },\n  {\n   \"part\": \"farPaw\",\n   \"space\": \"foot\",\n   \"color\": \"#F6F0E1\",\n   \"path\": \"M 13 -8 C 6 -10 -5 -9 -13 -6 C -14 -1 -8 6 3 5 C 11 4 16 0 13 -8 Z\"\n  },\n  {\n   \"part\": \"nearPaw\",\n   \"space\": \"foot\",\n   \"color\": \"#F6F0E1\",\n   \"path\": \"M -14 -8 C -6 -11 4 -9 12 -12 C 15 -3 8 4 -2 5 C -9 5 -16 0 -14 -8 Z\"\n  }\n ]\n}\n";
+const CRAB_SPRITE = "data:image/webp;base64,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";
 
 
 // Morz 桌宠：整个应用窗口里的 3D 小猫（插件自管浮层）。
@@ -1043,6 +2932,19 @@ const STYLE = `
   font-family: var(--ui-font);
 }
 .ty-floating.morz-pet-card.visible { display: block; }
+.ty-floating.morz-pet-card.is-edge { display: none !important; }
+.morz-pet-edge { position: fixed; left: 0; top: 0; z-index: 40; display: none; pointer-events: none; }
+.morz-pet-edge.visible { display: block; }
+.morz-pet-edge canvas { display: block; }
+.morz-pet-edge .morz-pet-paper-ball { z-index: 2; pointer-events: none; }
+.morz-pet-crab {
+  position: fixed; left: 0; top: 0; z-index: 45;
+  width: 30px; height: 22px;
+  background-repeat: no-repeat;
+  pointer-events: none; opacity: 0;
+  will-change: transform, background-position, opacity;
+  transition: opacity 0.18s ease;
+}
 .morz-pet { position: relative; width: 100%; }
 .morz-pet-grip {
   height: 16px; display: flex; align-items: center; justify-content: center;
@@ -1124,6 +3026,72 @@ const STYLE = `
 }
 .ty-floating.morz-pet-card.is-hiding .morz-pet-key-layer,
 .ty-floating.morz-pet-card.is-peeking .morz-pet-key-layer { display: none; }
+/* 2.0 互动特效：爱心/音符、纸团、落雪挂在卡片内，不接鼠标事件。 */
+.morz-pet-fx-layer {
+  position: absolute; inset: 0; z-index: 3;
+  pointer-events: none; overflow: visible;
+}
+.ty-floating.morz-pet-card.is-hiding .morz-pet-fx-layer,
+.ty-floating.morz-pet-card.is-peeking .morz-pet-fx-layer { display: none; }
+.morz-pet-symbol {
+  position: absolute; left: var(--ps-x, 50%); bottom: var(--ps-y, 86px);
+  color: var(--ui-accent, #4183c4);
+  font: 700 13px/1 var(--ui-font);
+  opacity: 0; will-change: transform, opacity;
+  animation: morz-pet-symbol-float 1150ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+.morz-pet-symbol.note { color: color-mix(in srgb, var(--ui-text, #333) 68%, transparent); }
+@keyframes morz-pet-symbol-float {
+  0% { opacity: 0; transform: translate(-50%, 4px) scale(0.8) rotate(var(--ps-r, -6deg)); }
+  18% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--ps-drift, 6px)), -34px) scale(1.05) rotate(var(--ps-r, -6deg)); }
+}
+.morz-pet-paper-ball {
+  position: absolute; left: 50%; top: 0; width: 16px; height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--ui-bg, #fff), color-mix(in srgb, var(--ui-border, #888) 20%, var(--ui-bg, #fff)) 58%, color-mix(in srgb, var(--ui-border, #888) 38%, var(--ui-bg, #fff)));
+  border: 1px solid color-mix(in srgb, var(--ui-border, #888) 55%, transparent);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.14);
+  animation: morz-pet-paper-drop 2800ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+.morz-pet-paper-ball::before {
+  content: ""; position: absolute; inset: 3px; border-radius: 50%;
+  border-top: 1px solid color-mix(in srgb, var(--ui-border, #888) 65%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--ui-border, #888) 45%, transparent);
+  transform: rotate(-25deg);
+}
+@keyframes morz-pet-paper-drop {
+  0% { opacity: 0; transform: translate(-50%, -34px) rotate(0deg); }
+  8% { opacity: 1; }
+  22% { transform: translate(-50%, 66px) rotate(120deg); }
+  35% { opacity: 1; transform: translate(calc(-50% - 26px), 40px) rotate(220deg); }
+  52% { transform: translate(calc(-50% - 48px), 112px) rotate(420deg); }
+  80% { opacity: 1; transform: translate(calc(-50% - 86px), 128px) rotate(650deg); }
+  100% { opacity: 0; transform: translate(calc(-50% - 100px), 130px) rotate(760deg); }
+}
+.morz-pet-snowflake {
+  position: absolute; top: -6px; left: var(--sx, 50%);
+  width: var(--ss, 3px); height: var(--ss, 3px);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow: 0 0 2px rgba(90, 125, 170, 0.55), 0 0 0 1px rgba(100, 135, 180, 0.38);
+  opacity: 0; will-change: transform, opacity;
+  animation: morz-pet-snowfall var(--sd, 6500ms) linear var(--sdelay, 0ms) forwards;
+}
+@keyframes morz-pet-snowfall {
+  0% { opacity: 0; transform: translate(0, 0); }
+  10% { opacity: 0.9; }
+  70% { opacity: 0.85; }
+  100% { opacity: 0; transform: translate(var(--sdrift, 10px), 190px); }
+}
+.morz-pet-snow-pile {
+  position: absolute; left: 18px; right: 18px; bottom: 0; height: 16px;
+  border-radius: 50% 50% 0 0;
+  background: linear-gradient(to top, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0));
+  box-shadow: 0 -1px 0 rgba(100, 135, 180, 0.16);
+  opacity: 0; transition: opacity 900ms ease;
+  pointer-events: none;
+}
 /* 藏猫猫：关闭后躲到窗口底边，只露一点点耳朵尖；偶尔轻轻抖一下。
    分两段：先整只滑下去（is-hiding，不裁切），落到底边后再切耳朵（is-peeking），
    否则会先看到耳朵切图再往下跑。 */
@@ -1261,6 +3229,12 @@ const DEFAULT_SETTINGS = {
   bubbles: true,
   inspire: true,
   sneak: true,
+  hunt: true,
+  paperBall: true,
+  snow: false,
+  edgePerch: false,
+  autoEdge: true,
+  readClimbMinutes: 5,
 };
 
 // 跟随宿主语言：与 src/app/i18n.ts 的 initial() 同一套判断——
@@ -1609,7 +3583,23 @@ module.exports = {
     // 互动期间连卡片内的 pointermove 一起挡掉：7paws 的 lock 只挡它自己的
     // window 监听，插件的 stage 监听会直接 setPointerNdc / setMouseActive。
     let actionUntil = 0;
+    let stroke = null;
+    let edgeActive = false;
+    let edgeAuto = false;
+    const NAP_MS = 20000;
+    let napUntil = 0;
+    let napTimer = 0;
+    const hunt = { level: 0, lastX: 0, lastT: 0, lastDir: 0, reversals: 0, startedAt: 0, lastFastAt: 0, lastReverseAt: 0, lastSentAt: 0 };
+    const stopHunt = () => {
+      if (!hunt.level) return;
+      hunt.level = 0;
+      hunt.reversals = 0;
+      hunt.lastDir = 0;
+      hunt.startedAt = 0;
+      api?.hunt?.(0);
+    };
     const lockAction = (ms) => {
+      stopHunt();
       const duration = Math.max(600, Math.min(5000, Math.round(Number(ms) || 0)));
       actionUntil = Date.now() + duration;
       api?.lockPointer?.(duration);
@@ -1659,6 +3649,13 @@ module.exports = {
     keyLayer.className = "morz-pet-key-layer";
     keyLayer.setAttribute("aria-hidden", "true");
 
+    const fxLayer = document.createElement("div");
+    fxLayer.className = "morz-pet-fx-layer";
+    fxLayer.setAttribute("aria-hidden", "true");
+    const snowPile = document.createElement("div");
+    snowPile.className = "morz-pet-snow-pile";
+    fxLayer.append(snowPile);
+
     // 躲起来时只有这块透明命中区可点，点在露出的耳朵上把猫叫出来。
     const peekHit = document.createElement("button");
     peekHit.type = "button";
@@ -1673,10 +3670,11 @@ module.exports = {
 
     const wrap = document.createElement("div");
     wrap.className = "morz-pet";
-    wrap.append(grip, crop, keyLayer, bubble, peekHit);
+    wrap.append(grip, crop, keyLayer, fxLayer, bubble, peekHit);
 
     /* ---------- 情绪与气泡 ---------- */
     let lastInteractionAt = Date.now();
+    let lastTypedAt = Date.now();
     let lastTickAt = Date.now();
     let nextAmbientAt = Date.now() + 25_000;
     // 吐舌头是隐藏彩蛋：醒着、停手、嘴巴开启时，约 45–90 分钟才有一次。
@@ -1700,7 +3698,7 @@ module.exports = {
       return Math.round(Math.max(700, Math.min(1800, 700 + gap * 1.4)));
     };
     const spawnKeyChar = (char, duration, delay = 0) => {
-      if (!settings.keyBubbles || quiet || peeking || !cardVisible || !char) return;
+      if (!settings.keyBubbles || quiet || peeking || edgeActive || !cardVisible || !char) return;
       const label = char === "\n" ? "↵" : char === "\t" ? "⇥" : char === " " ? "·" : char;
       while (keyLayer.childElementCount >= 12) keyLayer.firstElementChild.remove();
       const el = document.createElement("span");
@@ -1760,7 +3758,7 @@ module.exports = {
     };
 
     const say = (text, kind = "speech", duration = 3600) => {
-      if (!text || !settings.bubbles || quiet || peeking || !cardVisible) return;
+      if (!text || !settings.bubbles || quiet || peeking || edgeActive || !cardVisible) return;
       bubble.textContent = text;
       bubble.dataset.kind = kind;
       placeBubble();
@@ -1773,6 +3771,89 @@ module.exports = {
         bubbleTimer = 0;
       }, duration);
     };
+
+    /* ---------- 2.0 互动特效：摸摸符号、纸团、落雪 ---------- */
+    const fxRemoveOnEnd = (el, fallbackMs) => {
+      const cleanup = () => el.remove();
+      el.addEventListener("animationend", cleanup, { once: true });
+      ctx.timers.setTimeout(() => { if (el.isConnected) cleanup(); }, fallbackMs);
+    };
+
+    const spawnPetSymbol = () => {
+      if (!cardVisible || peeking) return;
+      if (fxLayer.querySelectorAll(".morz-pet-symbol").length >= 6) return;
+      const el = document.createElement("span");
+      const note = Math.random() < 0.4;
+      el.className = `morz-pet-symbol${note ? " note" : ""}`;
+      el.textContent = note ? "♪" : "♥";
+      el.style.setProperty("--ps-x", `${34 + Math.random() * 32}%`);
+      el.style.setProperty("--ps-y", `${78 + Math.random() * 26}px`);
+      el.style.setProperty("--ps-drift", `${Math.round(Math.random() * 16 - 8)}px`);
+      el.style.setProperty("--ps-r", `${Math.round(Math.random() * 20 - 10)}deg`);
+      fxLayer.append(el);
+      fxRemoveOnEnd(el, 1300);
+    };
+
+    let lastPaperBallAt = 0;
+    const spawnPaperBall = () => {
+      const now = Date.now();
+      if (!settings.paperBall || quiet || peeking) return;
+      if (!cardVisible && !edgeActive) return;
+      if (!api && !edgeActive) return;
+      if (now - lastPaperBallAt < 3000) return;
+      lastPaperBallAt = now;
+      const el = document.createElement("span");
+      el.className = "morz-pet-paper-ball";
+      (edgeActive ? edgeEl : fxLayer).append(el);
+      fxRemoveOnEnd(el, 3000);
+      if (!edgeActive && !isNapping()) {
+        lockAction(1200);
+        api.happyFor?.(900);
+        api.tap?.(Math.random() < 0.5 ? "Left" : "Right");
+      }
+    };
+
+    let snowActive = false;
+    let snowSince = 0;
+    const spawnSnowflake = () => {
+      if (fxLayer.querySelectorAll(".morz-pet-snowflake").length >= 28) return;
+      const el = document.createElement("span");
+      el.className = "morz-pet-snowflake";
+      const size = 2 + Math.random() * 2.2;
+      el.style.setProperty("--sx", `${8 + Math.random() * 84}%`);
+      el.style.setProperty("--ss", `${size.toFixed(1)}px`);
+      el.style.setProperty("--sd", `${Math.round(5200 + Math.random() * 2600)}ms`);
+      el.style.setProperty("--sdrift", `${Math.round(Math.random() * 28 - 14)}px`);
+      el.style.setProperty("--sdelay", `${Math.round(Math.random() * 180)}ms`);
+      fxLayer.append(el);
+      fxRemoveOnEnd(el, 8200);
+    };
+    const stopSnow = () => {
+      if (!snowActive) return;
+      snowActive = false;
+      snowSince = 0;
+      snowPile.style.opacity = "0";
+      for (const el of fxLayer.querySelectorAll(".morz-pet-snowflake")) {
+        el.style.animationDuration = "900ms";
+        el.style.animationDelay = "0ms";
+      }
+    };
+    const snowTick = () => {
+      if (!api || !settings.snow) { stopSnow(); return; }
+      const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      const sleeping = api.state?.() === "sleeping";
+      const want = !reduce && sleeping && !quiet && !peeking && cardVisible;
+      if (!want) { stopSnow(); return; }
+      if (!snowActive) { snowActive = true; snowSince = Date.now(); }
+      const count = Math.random() < 0.4 ? 2 : 1;
+      for (let i = 0; i < count; i++) spawnSnowflake();
+      snowPile.style.opacity = String((0.35 + 0.55 * Math.min(1, (Date.now() - snowSince) / 45000)).toFixed(2));
+    };
+    ctx.timers.setInterval(snowTick, 1000);
+    ctx.onDispose(() => {
+      stopSnow();
+      fxLayer.replaceChildren();
+    });
 
     /* ---------- 灵感提示（停下来时问一个和当前内容有关的问题） ---------- */
     const ideaContext = () => {
@@ -1960,8 +4041,16 @@ module.exports = {
         menu.append(separator);
       };
 
-      if (peeking) {
+      if (edgeActive) {
+        menu.append(buildHud());
+        if (isNapping()) addItem(pick("叫醒墨墨", "Wake Momo"), () => endNap(), "eye");
+        else addItem(pick("打个盹", "Take a nap"), startNap, "cat");
+        addItem(pick("回桌面", "Back to desk"), () => setEdgePerch(false), "cat");
+      } else if (peeking) {
         addItem(pick("叫墨墨出来", "Call Momo out"), () => exitPeek(), "cat");
+      } else if (isNapping()) {
+        menu.append(buildHud());
+        addItem(pick("叫醒墨墨", "Wake Momo"), () => endNap(), "eye");
       } else {
         menu.append(buildHud());
         addItem(pick("喵一个", "Meow"), doMeow, "cat");
@@ -1969,7 +4058,9 @@ module.exports = {
         addItem(pick("疯一下", "Zoomies"), doPlay, "spark");
         addItem(pick("小鱼干", "Fish treat"), doFeed, "fishbone");
         addSeparator();
+        addItem(pick("打个盹", "Take a nap"), startNap, "cat");
         addItem(pick("躲起来", "Hide"), () => enterPeek(), "eye");
+        addItem(pick("爬窗沿", "Perch on edge"), () => setEdgePerch(true), "cat");
       }
 
       menu.classList.add("visible");
@@ -1992,6 +4083,362 @@ module.exports = {
       document.removeEventListener("pointerdown", onDocPointerDown, true);
       document.removeEventListener("keydown", onDocKeyDown, true);
       window.removeEventListener("blur", closeMenu);
+    });
+
+    /* ---------- 2.0 窗沿模式：MeltyCat 2D 渲染器，趴在 Morz 编辑器上沿/右上角 ---------- */
+    const EDGE_PAD = 40, EDGE_HEADROOM = 24, EDGE_FW = 224, EDGE_FH = 230;
+    const edgeEl = document.createElement("div");
+    edgeEl.className = "morz-pet-edge";
+    edgeEl.setAttribute("aria-hidden", "true");
+    const edgeCanvas = document.createElement("canvas");
+    edgeEl.append(edgeCanvas);
+    layer.append(edgeEl);
+    let edgeAnim = null, edgeSpec = null, edgeRaf = 0, edgePose = null, edgePointer = null;
+    let edgeLastInput = null, edgeFirst = true, edgeK = 0.73, edgeLastLayout = -1e9;
+    const edgeReduce = !!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const edgeResize = () => {
+      if (!edgeActive) return false;
+      const el = document.querySelector(".editor-group.is-active .cm-editor")
+        || document.querySelector(".cm-editor")
+        || document.querySelector(".editor-host")
+        || document.querySelector(".editor-pane");
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width < 80 || r.height < 80) return false;
+      const edgeX = r.right, edgeY = r.top;
+      const k = Math.max(0.5, Math.min(0.85, edgeY / 112));
+      edgeK = k;
+      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      const pw = Math.round(EDGE_FW * k * dpr), ph = Math.round(EDGE_FH * k * dpr);
+      if (edgeCanvas.width !== pw || edgeCanvas.height !== ph) {
+        edgeCanvas.width = pw;
+        edgeCanvas.height = ph;
+      }
+      edgeCanvas.style.width = `${EDGE_FW * k}px`;
+      edgeCanvas.style.height = `${EDGE_FH * k}px`;
+      edgeEl.style.transform = `translate(${Math.round(edgeX - 152 * k)}px, ${Math.round(edgeY - 112 * k)}px)`;
+      return true;
+    };
+    const edgeLocal = (p) => {
+      const r = edgeCanvas.getBoundingClientRect();
+      return { x: (p.x - r.left) / edgeK, y: (p.y - r.top) / edgeK - EDGE_PAD };
+    };
+    const edgeHit = (x, y) => {
+      if (!edgeActive || !edgePose || !edgeSpec) return false;
+      return MELTYCAT.hitsPettingArea(edgeLocal({ x, y }), edgePose, edgeSpec, EDGE_HEADROOM);
+    };
+    const edgeTick = (ms) => {
+      if (!edgeActive) { edgeRaf = 0; return; }
+      if (ms - edgeLastLayout > 400) { edgeLastLayout = ms; edgeResize(); }
+      if (!edgeSpec || !edgeAnim) { edgeRaf = requestAnimationFrame(edgeTick); return; }
+      const now = ms / 1000;
+      const napping = isNapping();
+      const screen = edgePointer || { x: window.innerWidth * 0.7, y: window.innerHeight * 0.3 };
+      const here = edgeLocal(screen);
+      if (napping) {
+        // 主动打盹：不把鼠标移动喂给动画，猫就不会被晃醒。
+        if (edgeAnim.lastActivity !== null) {
+          edgeAnim.lastActivity = null;
+          edgeAnim.beginSleep(now);
+        }
+      } else {
+        const over = !!(edgePose && MELTYCAT.hitsPettingArea(here, edgePose, edgeSpec, EDGE_HEADROOM));
+        edgeAnim.observe(now, screen, edgeLastInput, edgeK, over);
+      }
+      const firstFrame = edgeFirst;
+      if (firstFrame) { if (!napping) edgeAnim.lastActivity = now; edgeFirst = false; }
+      edgeAnim.musicPlaying = false;
+      const pose = edgeAnim.sample(now, here, 1, firstFrame);
+      if (edgeReduce) { pose.purr = 0; pose.nuzzle = 0; }
+      edgePose = pose;
+      const ctx2d = edgeCanvas.getContext("2d");
+      if (ctx2d) {
+        ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+        ctx2d.clearRect(0, 0, edgeCanvas.width, edgeCanvas.height);
+        const u = edgeK * Math.max(1, window.devicePixelRatio || 1);
+        ctx2d.setTransform(u, 0, 0, u, 0, EDGE_PAD * u);
+        MELTYCAT.draw(ctx2d, pose, edgeSpec, EDGE_HEADROOM);
+      }
+      edgeRaf = requestAnimationFrame(edgeTick);
+    };
+    const startEdge = () => {
+      if (!edgeAnim) {
+        try {
+          edgeSpec = MELTYCAT.parseSkin(MELTYCAT_SKIN_TUXEDO);
+          edgeAnim = new MELTYCAT.Animation();
+          edgeAnim.holdsStill = edgeReduce;
+        } catch (error) {
+          console.warn("[morz.pet] edge renderer unavailable", error);
+          edgeSpec = null;
+          edgeAnim = null;
+        }
+      }
+      edgeFirst = true;
+      edgePose = null;
+      edgeLastLayout = -1e9;
+      edgeEl.classList.add("visible");
+      edgeResize();
+      if (!edgeRaf) edgeRaf = requestAnimationFrame(edgeTick);
+    };
+    const stopEdge = () => {
+      edgeEl.classList.remove("visible");
+      if (edgeRaf) { cancelAnimationFrame(edgeRaf); edgeRaf = 0; }
+      edgePose = null;
+    };
+    /* ---------- 2.0 主动打盹：菜单点「打个盹」睡 20 秒，期间鼠标移动不醒 ---------- */
+    const isNapping = () => napUntil > Date.now();
+    const startNap = () => {
+      if (isNapping()) return;
+      closeMenu();
+      stopHunt();
+      stroke = null;
+      hideBubble();
+      napUntil = Date.now() + NAP_MS;
+      if (napTimer) ctx.timers.clear(napTimer);
+      napTimer = ctx.timers.setTimeout(() => { napTimer = 0; endNap(); }, NAP_MS);
+      if (edgeActive) {
+        if (edgeAnim) {
+          edgeAnim.lastActivity = null;
+          edgeAnim.beginSleep(performance.now() / 1000);
+        }
+      } else {
+        api?.napFor?.(NAP_MS);
+      }
+    };
+    const endNap = (wake = true) => {
+      if (!napUntil && !napTimer) return;
+      napUntil = 0;
+      if (napTimer) { ctx.timers.clear(napTimer); napTimer = 0; }
+      if (edgeActive) {
+        if (wake && edgeAnim) edgeAnim.lastActivity = performance.now() / 1000;
+      } else {
+        api?.napFor?.(0);
+        if (wake) api?.wakeNow?.();
+      }
+    };
+    ctx.onDispose(() => {
+      napUntil = 0;
+      if (napTimer) { ctx.timers.clear(napTimer); napTimer = 0; }
+    });
+
+    /* ---------- 2.0 螃蟹：趁猫打盹靠近，猫睁眼就定住，猫起身就逃跑 ---------- */
+    const crabEl = document.createElement("div");
+    crabEl.className = "morz-pet-crab";
+    crabEl.style.backgroundImage = `url("${CRAB_SPRITE}")`;
+    crabEl.dataset.phase = "hidden";
+    layer.append(crabEl);
+    let crabPhase = "hidden", crabX = 0, crabStartX = 0, crabTargetX = 0, crabTop = 0, crabK = 0.75;
+    let crabWalk = 0, crabLast = performance.now(), crabFreezeAt = 0, crabSpringAt = 0;
+    let crabSleepSince = 0, crabNextAt = 0, crabLayoutAt = 0;
+    const crabSleeping = () => {
+      if (quiet || peeking) return false;
+      if (edgeActive) return !!(edgeAnim && edgeAnim.asleep);
+      return !!(api && cardVisible && api.state?.() === "sleeping");
+    };
+    const crabLayout = () => {
+      const el = document.querySelector(".editor-group.is-active .cm-editor")
+        || document.querySelector(".cm-editor")
+        || document.querySelector(".editor-host")
+        || document.querySelector(".editor-pane");
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width < 80 || r.height < 80) return false;
+      if (edgeActive) {
+        crabK = Math.max(0.55, Math.min(0.85, edgeK));
+        const w = 30 * crabK, h = 22 * crabK;
+        crabTop = Math.round(r.top - h);
+        crabTargetX = Math.round(r.right - 128 * edgeK - w - 4);
+        crabStartX = Math.max(r.left + 12, crabTargetX - 260);
+      } else {
+        crabK = 0.8;
+        const w = 30 * crabK, h = 22 * crabK;
+        const cr = card.getBoundingClientRect();
+        crabTop = Math.round(window.innerHeight - h - 2);
+        crabTargetX = Math.round(cr.left - w - 6);
+        crabStartX = Math.max(r.left + 12, crabTargetX - 280);
+      }
+      crabEl.style.width = `${30 * crabK}px`;
+      crabEl.style.height = `${22 * crabK}px`;
+      crabEl.style.backgroundSize = `${270 * crabK}px auto`;
+      return true;
+    };
+    const crabFrame = (frame) => {
+      const w = 30 * crabK;
+      crabEl.style.backgroundPosition = `${-(Math.max(0, Math.min(8, frame)) * w)}px 0`;
+      crabEl.style.transform = `translate3d(${Math.round(crabX)}px, ${Math.round(crabTop)}px, 0)`;
+    };
+    const crabHide = () => {
+      crabPhase = "hidden";
+      crabEl.dataset.phase = "hidden";
+      crabEl.style.opacity = "0";
+    };
+    const crabReset = () => {
+      crabHide();
+      crabSleepSince = 0;
+    };
+    const crabWake = () => {
+      if (isNapping()) endNap(false);
+      if (edgeActive) {
+        if (edgeAnim) edgeAnim.lastActivity = performance.now() / 1000;
+      } else {
+        api?.hunt?.(1, 900);
+      }
+    };
+    const crabTick = () => {
+      const now = performance.now();
+      const dt = Math.min(0.12, Math.max(0, (now - crabLast) / 1000));
+      crabLast = now;
+      const asleep = crabSleeping();
+      if (crabPhase === "hidden") {
+        if (!asleep) { crabSleepSince = 0; return; }
+        if (!crabSleepSince) crabSleepSince = now;
+        if (now < crabNextAt || now - crabSleepSince < 1200) return;
+        if (!crabLayout()) return;
+        crabX = crabStartX;
+        crabWalk = 0;
+        crabPhase = "sneak";
+        crabEl.dataset.phase = "sneak";
+        crabEl.style.opacity = "1";
+        crabFrame(0);
+        return;
+      }
+      if (now - crabLayoutAt > 500) { crabLayoutAt = now; crabLayout(); }
+      if (crabPhase === "sneak") {
+        if (!asleep) {
+          crabPhase = "freeze";
+          crabFreezeAt = now;
+          crabEl.dataset.phase = "freeze";
+          crabFrame(0);
+          return;
+        }
+        crabX += 55 * crabK * dt;
+        crabWalk += dt * 4.5;
+        if (crabX >= crabTargetX) {
+          crabX = crabTargetX;
+          crabSpringAt = now;
+          crabPhase = "spring";
+          crabEl.dataset.phase = "spring";
+          crabFrame(8);
+          return;
+        }
+        crabFrame(Math.floor((crabWalk % 1) * 8));
+        return;
+      }
+      if (crabPhase === "freeze") {
+        if (asleep) { crabPhase = "sneak"; crabEl.dataset.phase = "sneak"; return; }
+        if (now - crabFreezeAt > 1400) { crabPhase = "flee"; crabEl.dataset.phase = "flee"; }
+        crabFrame(0);
+        return;
+      }
+      if (crabPhase === "spring") {
+        crabFrame(8);
+        if (now - crabSpringAt > 250) {
+          crabWake();
+          crabPhase = "freeze";
+          crabFreezeAt = now;
+          crabEl.dataset.phase = "freeze";
+        }
+        return;
+      }
+      if (crabPhase === "flee") {
+        crabX -= 190 * crabK * dt;
+        crabWalk += dt * 6;
+        crabFrame(Math.floor((crabWalk % 1) * 8));
+        if (crabX <= crabStartX - 60) {
+          crabHide();
+          crabNextAt = now + 20000 + Math.random() * 20000;
+          crabSleepSince = 0;
+        }
+      }
+    };
+    const crabTimer = ctx.timers.setInterval(crabTick, 50);
+    ctx.onDispose(() => {
+      ctx.timers.clear(crabTimer);
+      crabHide();
+      crabEl.remove();
+    });
+    // 删除文件（含移到回收站）也掉一个纸团；旧宿主没有 vault 事件时静默跳过。
+    try {
+      const offVaultDelete = ctx.vault?.on?.("delete", () => { spawnPaperBall(); });
+      if (typeof offVaultDelete === "function") ctx.onDispose(offVaultDelete);
+    } catch { /* 旧宿主没有 vault 事件 */ }
+
+    const applyEdgeMode = () => {
+      const want = !!settings.edgePerch || edgeAuto;
+      if (want === edgeActive) return;
+      crabReset();
+      endNap(false);
+      edgeActive = want;
+      if (want) {
+        closeMenu();
+        if (peeking) exitPeek();
+        stopHunt();
+        stroke = null;
+        hideBubble();
+        card.classList.add("is-edge");
+        api?.destroy();
+        api = null;
+        startEdge();
+      } else {
+        stopEdge();
+        card.classList.remove("is-edge");
+        if (!api && cardVisible) create();
+      }
+    };
+    const setEdgePerch = (value) => {
+      const next = !!value;
+      edgeAuto = false;
+      lastInteractionAt = Date.now();
+      settings.edgePerch = next;
+      try {
+        const write = ctx.settings.set({ edgePerch: next });
+        if (write && typeof write.catch === "function") write.catch(() => undefined);
+      } catch { /* 旧宿主 */ }
+      applyEdgeMode();
+    };
+    const autoClimb = () => {
+      if (edgeActive || settings.edgePerch || !settings.autoEdge) return;
+      if (quiet || peeking || isNapping() || !cardVisible) return;
+      edgeAuto = true;
+      applyEdgeMode();
+    };
+    const returnToDesk = () => {
+      if (!edgeAuto) return;
+      edgeAuto = false;
+      lastInteractionAt = Date.now();
+      applyEdgeMode();
+    };
+    const onEdgePointerMove = (event) => {
+      if (!edgeActive) return;
+      edgePointer = { x: event.clientX, y: event.clientY };
+      edgeLastInput = performance.now() / 1000;
+    };
+    const onEdgeActivity = (event) => {
+      if (!edgeActive) return;
+      if (event && event.type === "pointerdown" && event.button === 0 && isNapping() && edgeHit(event.clientX, event.clientY)) endNap();
+      edgeLastInput = performance.now() / 1000;
+    };
+    const onEdgeContext = (event) => {
+      if (!edgeActive) return;
+      if (!edgeHit(event.clientX, event.clientY)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu();
+      openMenu(event.clientX, event.clientY);
+    };
+    window.addEventListener("pointermove", onEdgePointerMove, { passive: true });
+    window.addEventListener("pointerdown", onEdgeActivity, { passive: true });
+    window.addEventListener("keydown", onEdgeActivity, { passive: true });
+    window.addEventListener("wheel", onEdgeActivity, { passive: true });
+    window.addEventListener("contextmenu", onEdgeContext, true);
+    ctx.onDispose(() => {
+      stopEdge();
+      edgeEl.remove();
+      window.removeEventListener("pointermove", onEdgePointerMove);
+      window.removeEventListener("pointerdown", onEdgeActivity);
+      window.removeEventListener("keydown", onEdgeActivity);
+      window.removeEventListener("wheel", onEdgeActivity);
+      window.removeEventListener("contextmenu", onEdgeContext, true);
     });
 
     const saveFloat = () => {
@@ -2071,6 +4518,8 @@ module.exports = {
       cardVisible = false;
       card.classList.remove("visible");
       saveFloat();
+      stopHunt();
+      stroke = null;
       api?.destroy();
       api = null;
       peeking = false;
@@ -2092,7 +4541,7 @@ module.exports = {
         const rect = card.getBoundingClientRect();
         const startX = event.clientX;
         const startY = event.clientY;
-        wrap.setPointerCapture?.(event.pointerId);
+        try { wrap.setPointerCapture?.(event.pointerId); } catch { /* 合成事件 / 指针已取消 */ }
         const move = (e) => {
           float.edge = null;
           applyCardPos(rect.left + e.clientX - startX, rect.top + e.clientY - startY);
@@ -2194,6 +4643,8 @@ module.exports = {
       }
       if (peeking) return;
       peeking = true;
+      stopHunt();
+      stroke = null;
       hideBubble();
       if (!cardVisible) showCard();
       card.classList.remove("twitch", "duck");
@@ -2257,7 +4708,7 @@ module.exports = {
     bindCardDrag();
     ctx.onDispose(saveFloat);
     if (cardVisible) restoreCardPos();
-    if (cardVisible) create();
+    if (cardVisible && !settings.edgePerch) create();
 
     // 上次是躲着的：直接恢复成只露耳朵的状态。
     // 旧版本没有 sneak 记录、但把卡片 hide 了：升级后先显示出来，避免“安装后看不到猫”。
@@ -2272,6 +4723,8 @@ module.exports = {
         const was = quiet;
         quiet = next;
         if (next) {
+          stopHunt();
+          stroke = null;
           hideBubble();
           api?.fastForwardToSleep();
         } else if (was) {
@@ -2507,15 +4960,21 @@ module.exports = {
       const len = text.length;
       latestText = text;
       if (len === lastLen) return;
+      lastTypedAt = Date.now();
+      // 自动爬上去的会在打字时跳回桌面；手动点的「爬窗沿」应该一直留在上面。
+      if (edgeActive && edgeAuto && !settings.edgePerch) returnToDesk();
+      if (isNapping()) endNap();
       const now = Date.now();
       lastInteractionAt = now;
       duckPeek();
       if (len < lastLen) {
+        const removed = lastLen - len;
         lastLen = len;
         tapKey("Backspace", false);
         const duration = keyCharDuration(now);
         lastKeyCharAt = now;
         spawnKeyChar("⌫", duration);
+        if (removed >= 40) spawnPaperBall();
         return;
       }
       const added = len - lastLen;
@@ -2572,11 +5031,53 @@ module.exports = {
     });
     ctx.onDispose(offScroll);
 
-    /* ---------- 卡片内鼠标：视线跟随 + 拍头 ---------- */
+    /* ---------- 卡片内鼠标：视线跟随 + 拍头 + 按住拖动摸摸 ---------- */
+    const endStroke = () => {
+      if (!stroke) return;
+      const side = stroke.side === "Right" ? 1 : -1;
+      const moved = stroke.moved;
+      stroke = null;
+      // 只是点一下时保留 pat() 的 1.8 秒贴贴；拖动过才收尾成 0.7 秒。
+      if (moved && api && !quiet && !peeking) api.petFor?.(700, side);
+    };
     stage.addEventListener("pointermove", (event) => {
       if (!api || !stage.clientWidth) return;
-      // 动作期间连卡片内的视线跟随也停掉，否则鼠标会立刻把猫拉回去。
-      if (Date.now() < actionUntil) return;
+      if (isNapping()) return;
+      const now = performance.now();
+      if (stroke && event.pointerId === stroke.id) {
+        if (!(event.buttons & 1)) {
+          endStroke();
+        } else {
+          const dx = event.clientX - stroke.x;
+          const dt = Math.max(1, now - stroke.lastT);
+          const speed = Math.abs(dx) / dt;
+          if (Math.abs(dx) >= 1) {
+            stroke.x = event.clientX;
+            stroke.lastT = now;
+            if (speed < 2.4) {
+              stroke.travel += Math.abs(dx);
+              if (stroke.travel >= 8) {
+                stroke.moved = true;
+                if (now - stroke.petAt > 120) {
+                  stroke.petAt = now;
+                  api.petFor?.(900, stroke.side === "Right" ? 1 : -1);
+                  actionUntil = Math.max(actionUntil, Date.now() + 900);
+                }
+                if (now - stroke.symbolAt > 420) {
+                  stroke.symbolAt = now;
+                  spawnPetSymbol();
+                }
+                if (now - stroke.bondAt > 1500) {
+                  stroke.bondAt = now;
+                  addBond(0.2);
+                }
+              }
+            }
+          }
+        }
+      }
+      // 动作/抚摸期间连卡片内的视线跟随也停掉，否则鼠标会立刻把猫拉回去。
+      if (stroke || Date.now() < actionUntil) return;
       const rect = stage.getBoundingClientRect();
       api.setPointerNdc(
         Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width - 0.5) * 2)),
@@ -2586,10 +5087,78 @@ module.exports = {
     });
 
     stage.addEventListener("pointerdown", (event) => {
-      if (!api) return;
+      if (!api || event.button !== 0) return;
       const side = api.headSideAt(event.clientX, event.clientY);
-      if (side) pat(side > 0 ? "Right" : "Left");
+      if (!side) return;
+      if (isNapping()) endNap();
+      const chosen = side > 0 ? "Right" : "Left";
+      pat(chosen);
+      if (event.button === 0) {
+        stroke = {
+          id: event.pointerId, side: chosen, x: event.clientX, lastT: performance.now(),
+          travel: 0, petAt: 0, symbolAt: 0, bondAt: performance.now(), moved: false,
+        };
+      }
     });
+    stage.addEventListener("pointerup", endStroke);
+    stage.addEventListener("pointercancel", endStroke);
+    stage.addEventListener("pointerleave", (event) => {
+      if (stroke && event.pointerId === stroke.id) endStroke();
+    });
+
+    /* ---------- 2.0 捕猎：在 Morz 窗口里快速左右晃鼠标，猫会进入捕猎姿态 ---------- */
+    const onHuntMove = (event) => {
+      if (!settings.hunt || !api || edgeActive || isNapping() || quiet || peeking || !cardVisible) { stopHunt(); return; }
+      if (event.pointerType === "touch" || event.buttons !== 0) { stopHunt(); return; }
+      const target = event.target;
+      if (target instanceof Element && target.closest(".morz-pet-card, .morz-pet-menu")) return;
+      const now = performance.now();
+      if (!hunt.lastT) { hunt.lastX = event.clientX; hunt.lastT = now; return; }
+      const dt = now - hunt.lastT;
+      if (dt < 4) return;
+      const dx = event.clientX - hunt.lastX;
+      hunt.lastX = event.clientX;
+      hunt.lastT = now;
+      if (Math.abs(dx) < 3) return;
+      const speed = Math.abs(dx) / dt;
+      const fast = speed >= (hunt.level ? 0.65 : 1.0);
+      if (!fast) return;
+      const dir = Math.sign(dx);
+      if (hunt.lastDir && dir !== hunt.lastDir && now - hunt.lastFastAt < 400) {
+        hunt.reversals = Math.min(8, hunt.reversals + 1);
+        hunt.lastReverseAt = now;
+      }
+      hunt.lastDir = dir;
+      hunt.lastFastAt = now;
+      if (!hunt.level && hunt.reversals >= 2 && now - hunt.lastReverseAt < 320) {
+        hunt.startedAt = now;
+        hunt.level = 1;
+      }
+      if (hunt.level) {
+        const elapsed = now - hunt.startedAt;
+        if (elapsed >= 3500) hunt.level = 3;
+        else if (elapsed >= 2000) hunt.level = Math.max(hunt.level, 2);
+        if (now - hunt.lastSentAt > 300) {
+          hunt.lastSentAt = now;
+          api.hunt?.(hunt.level, 1400);
+        }
+      }
+    };
+    const huntTick = () => {
+      const now = performance.now();
+      if (!hunt.level) {
+        if (hunt.reversals && now - hunt.lastFastAt > 500) {
+          hunt.reversals = 0;
+          hunt.lastDir = 0;
+        }
+        return;
+      }
+      const hold = hunt.level >= 2 ? 2000 : 1250;
+      if (now - hunt.lastFastAt > hold) stopHunt();
+    };
+    window.addEventListener("pointermove", onHuntMove, { passive: true });
+    ctx.timers.setInterval(huntTick, 500);
+    ctx.onDispose(() => window.removeEventListener("pointermove", onHuntMove));
 
     /* ---------- 自主行为（借鉴 7paws / sprite-pet 的情绪模型） ---------- */
     const tick = () => {
@@ -2630,6 +5199,15 @@ module.exports = {
         }
       }
 
+      // 桌面上自然睡着、读了一阵没打字，或超过 10 分钟没互动：主动爬到编辑器上沿继续睡，有机会偶遇螃蟹。
+      // 放在灵感/环境气泡之后，先让 3 分钟灵感冒出来，再等气泡消失后爬走。
+      const autoIdle = now - lastInteractionAt > 10 * 60_000;
+      const readMinutes = Number(settings.readClimbMinutes) || 0;
+      const readIdle = readMinutes > 0 && now - lastTypedAt >= readMinutes * 60_000 && now - lastInteractionAt > 30_000;
+      if (!edgeActive && settings.autoEdge && !settings.edgePerch && !quiet && !peeking && cardVisible && !isNapping()
+        && !bubbleVisible && !idea && (api?.state?.() === "sleeping" || autoIdle || readIdle)) {
+        autoClimb();
+      }
       if (++tickCount % 4 === 0) saveMood();
     };
     ctx.timers.setInterval(tick, 15_000);
@@ -2668,6 +5246,30 @@ module.exports = {
         help: pick("你停下来盯着编辑器超过 3 分钟时，偶尔冒一句和当前内容有关的写作问题；本地生成，不调用 AI。", "After 3 minutes idle, Momo may ask a context-aware writing question; generated locally."),
       },
       {
+        key: "hunt", label: pick("捕猎喵", "Hunt mode"), type: "boolean", value: DEFAULT_SETTINGS.hunt,
+        help: pick("在 Morz 窗口里快速左右晃鼠标，墨墨会压低身子、放大瞳孔、甩尾巴；晃得越久越认真。只响应窗口内指针，不读系统鼠标。", "Shake the pointer quickly inside the Morz window and Momo crouches, dilates its pupils and flicks its tail; longer shakes get more serious. Only pointer events inside the window."),
+      },
+      {
+        key: "paperBall", label: pick("纸团喵", "Paper ball"), type: "boolean", value: DEFAULT_SETTINGS.paperBall,
+        help: pick("一次删掉一大段文字时，纸团会砸到墨墨头上再弹开；只监听编辑器文本变化，不读取文件系统。", "Deleting a large chunk of text drops a paper ball on Momo's head; uses editor text changes only, no vault access."),
+      },
+      {
+        key: "snow", label: pick("下雪", "Snow"), type: "boolean", value: DEFAULT_SETTINGS.snow,
+        help: pick("墨墨睡着时开始落雪，醒来抖掉；系统开启减少动态效果时自动不落。默认关闭。", "Snow falls while Momo sleeps and shakes off on waking; skipped when reduced motion is on. Off by default."),
+      },
+      {
+        key: "edgePerch", label: pick("趴在窗口上沿（窗沿猫）", "Perch on window edge"), type: "boolean", value: DEFAULT_SETTINGS.edgePerch,
+        help: pick("换成 MeltyCat 风格的 2D 窗沿猫：趴在 Morz 编辑器上沿/右上角，头和爪子垂进编辑区，跟着窗口缩放；手动开启后会一直留在上面，打字也不会跳下来，右键「回桌面」或关掉开关才回来。", "Switches to a MeltyCat-style 2D edge cat lying on the top edge / top-right corner of the Morz editor, with head and paws hanging into the editor; follows resizing. Once turned on it stays there even while typing; right-click Back to desk or turn this off to return."),
+      },
+      {
+        key: "autoEdge", label: pick("闲下来主动爬窗沿", "Climb to the edge when idle"), type: "boolean", value: DEFAULT_SETTINGS.autoEdge,
+        help: pick("猫在桌面上自然睡着、读了一阵没打字（见下一项）、或超过 10 分钟没互动时，会自己爬到 Morz 编辑器上沿继续趴着，有机会和螃蟹偶遇；自动爬上去时一开始打字它就跳回桌面。关闭后只能用右键或设置手动切换。", "When Momo falls asleep on the desk, has been reading without typing (next setting), or after 10 minutes without interaction, it climbs onto the top edge of the Morz editor on its own, where it may meet the crab; an automatic climb returns to the desk when you type. Off leaves manual switching only."),
+      },
+      {
+        key: "readClimbMinutes", label: pick("阅读多久后爬窗沿（分钟）", "Climb after reading (minutes)"), type: "number", min: 0, max: 60, value: DEFAULT_SETTINGS.readClimbMinutes,
+        help: pick("连续多少分钟没打字（在阅读 / 看文档）就自己爬到窗口上沿；0 = 不按阅读触发。默认 5 分钟。按没打字时长计算，不读取文档内容。", "Minutes without typing (reading) before Momo climbs to the window edge; 0 disables the reading trigger. Default 5 minutes. Based on time since last typing, not document content."),
+      },
+      {
         key: "sneak", label: pick("关闭时躲起来（藏猫猫）", "Hide & peek when closed"), type: "boolean", value: DEFAULT_SETTINGS.sneak,
         help: pick("右键选「躲起来」后先整只滑下去，只露耳朵尖；关掉则完全隐藏。", "Right-click → Hide slides the cat down to ear tips; off hides it completely."),
       },
@@ -2685,7 +5287,11 @@ module.exports = {
       settings = { ...DEFAULT_SETTINGS, ...(await ctx.settings.get()) };
       if (!settings.sneak && peeking) exitPeek();
       if (!settings.keyBubbles) keyLayer.replaceChildren();
+      if (!settings.snow) stopSnow();
+      if (!settings.hunt) stopHunt();
+      if (edgeAuto && !settings.autoEdge) { edgeAuto = false; lastInteractionAt = Date.now(); }
       applyOptions();
+      applyEdgeMode();
     });
 
     /* ---------- 第一次见面介绍自己，之后每天打一次招呼 ---------- */
@@ -2701,5 +5307,7 @@ module.exports = {
       }, 700);
     }
 
+    // 上次选了窗沿模式：所有 DOM/函数就绪后再启动 2D 窗沿猫。
+    applyEdgeMode();
   },
 };
